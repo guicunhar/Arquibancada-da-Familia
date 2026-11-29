@@ -1294,7 +1294,45 @@ function renderJogadores() {
       ${bloco(`Quem mais jogou <small class="meta">${emCampo.size}</small>`, lst(emCampo, "bg", "Sem escalações registradas aqui."))}
       ${bloco(`Técnicos mais vistos <small class="meta">${tecs.size}</small>`, lst(tecs, "bg", "Sem técnicos registrados aqui."))}
       ${bloco(`Gols contra <small class="meta">${contra.size}</small>`, lst(contra, "bd", "Nenhum gol contra aqui."))}
-    </div>`;
+    </div>
+    ${tabelasExtrasJogadores(lista, R, refN)}`;
+}
+
+function tabelasExtrasJogadores(lista, R, refN) {
+  const porJog = new Map();
+  for (const g of lista) {
+    const temRef = g.m === R || g.v === R;
+    for (const [t, ids] of g.escal) {
+      for (const id of ids) {
+        if (!porJog.has(id)) porJog.set(id, { times: new Map(), pelo: 0, contra: 0, contraTimes: new Map() });
+        const o = porJog.get(id);
+        o.times.set(t, (o.times.get(t) || 0) + 1);
+        if (t === R) o.pelo++;
+        else if (temRef) { o.contra++; o.contraTimes.set(t, (o.contraTimes.get(t) || 0) + 1); }
+      }
+    }
+  }
+  const nomesTimes = m => [...m].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(nt(t))} (${n})`).join(", ");
+  const total = o => [...o.times.values()].reduce((a, b) => a + b, 0);
+  const varios = [...porJog].filter(([, o]) => o.times.size > 1)
+    .sort((a, b) => b[1].times.size - a[1].times.size || total(b[1]) - total(a[1]) || nomeJog(a[0]).localeCompare(nomeJog(b[0]), "pt-BR"));
+  const psV = posicoes(varios.map(([, o]) => o.times.size));
+  const ambos = [...porJog].filter(([, o]) => o.pelo && o.contra)
+    .sort((a, b) => (b[1].pelo + b[1].contra) - (a[1].pelo + a[1].contra) || b[1].contra - a[1].contra || nomeJog(a[0]).localeCompare(nomeJog(b[0]), "pt-BR"));
+  const psA = posicoes(ambos.map(([, o]) => o.pelo + o.contra));
+  const tabV = varios.length ? `<div class="rolagem-lista"><table class="tab">
+      <tr><th class="num">#</th><th>Jogador</th><th class="num">Times</th><th>Por quais times (jogos)</th></tr>
+      ${varios.map(([id, o], i) => `<tr class="clic" data-jogador="${id}"><td class="num pos">${psV[i]}º</td><td>${rotJog(id)}</td><td class="num"><b>${o.times.size}</b></td><td class="meta">${nomesTimes(o.times)}</td></tr>`).join("")}
+    </table></div>` : `<div class="vazio">Ninguém foi visto por mais de um time aqui.</div>`;
+  const tabA = ambos.length ? `<div class="rolagem-lista"><table class="tab">
+      <tr><th class="num">#</th><th>Jogador</th><th class="num">Pelo ${refN}</th><th class="num">Contra</th><th>Contra o ${refN} por</th></tr>
+      ${ambos.map(([id, o], i) => `<tr class="clic" data-jogador="${id}"><td class="num pos">${psA[i]}º</td><td>${rotJog(id)}</td><td class="num" style="color:var(--v)"><b>${o.pelo}</b></td><td class="num" style="color:var(--d)"><b>${o.contra}</b></td><td class="meta">${nomesTimes(o.contraTimes)}</td></tr>`).join("")}
+    </table></div>` : `<div class="vazio">Nenhum jogador foi visto jogando pelo e contra o ${refN} aqui.</div>`;
+  return `<div class="secao grade g2">
+      ${bloco(`Por mais times diferentes <small class="meta">${varios.length}</small>`, tabV)}
+      ${bloco(`Pelo e contra o ${refN} <small class="meta">${ambos.length}</small>`, tabA)}
+    </div>
+    <p class="meta" style="margin-top:10px">Estas duas listas usam as escalações de todos os jogos filtrados, independente do botão Todos / Pelo / Contra.</p>`;
 }
 
 let RANK_GLOBAL = null;
