@@ -397,3 +397,11 @@ table.tab.compacta th, table.tab.compacta td { padding: 7px 5px; }
 table.tab.compacta td:nth-child(2) { min-width: 0; }
 
 .res.oculto { visibility: hidden; }
+
+.colunas.largas { gap: 24px; padding: 6px 8% 0; }
+.colunas.largas .coluna .n { font-size: 15px; color: var(--tinta); line-height: 22px; }
+.colunas.largas .lb { font-size: 13px; color: var(--suave); }
+.coluna .n .pct { color: var(--fraco); font-weight: 500; font-size: 12px; }
+.colunas.minuto { gap: 1px; }
+.colunas.minuto .n { display: none; }
+.colunas.minuto .pilha { border-radius: 1px 1px 0 0; }

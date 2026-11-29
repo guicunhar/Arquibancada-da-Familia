@@ -28,7 +28,7 @@ let FLU = null;
 let FAMILIA = [];
 let GERADO = "";
 let F = null;
-const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "", outroTime: false };
+const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "", outroTime: false, granMin: "5" };
 let rotuloParaJogador = new Map();
 let lbLista = [];
 let lbIdx = 0;
@@ -158,7 +158,21 @@ const FAIXAS_GOL = [
   ["90+", x => x.min === 90 && x.acr > 0],
   ["Prorrogação", x => x.min > 90]
 ];
-function bucketsMin() {
+function bucketsMin(gran = "5") {
+  if (gran === "tempos") return [
+    ["1º tempo", x => x.min <= 45],
+    ["2º tempo", x => x.min >= 46 && x.min <= 90],
+    ["Prorrogação", x => x.min > 90]
+  ];
+  if (gran === "1") {
+    const b = [];
+    for (let m = 1; m <= 45; m++) b.push([String(m), x => (m === 1 ? x.min <= 1 : x.min === m) && !(x.min === 45 && x.acr > 0)]);
+    b.push(["45+", x => x.min === 45 && x.acr > 0]);
+    for (let m = 46; m <= 90; m++) b.push([String(m), x => x.min === m && !(x.min === 90 && x.acr > 0)]);
+    b.push(["90+", x => x.min === 90 && x.acr > 0]);
+    b.push(["Prorr.", x => x.min > 90]);
+    return b;
+  }
   const b = [];
   for (let a = 1; a <= 41; a += 5) b.push([`${a === 1 ? 0 : a}–${a + 4}`, x => x.min >= (a === 1 ? 0 : a) && x.min <= a + 4 && !(x.min === 45 && x.acr > 0)]);
   b.push(["45+", x => x.min === 45 && x.acr > 0]);
@@ -753,6 +767,8 @@ function ligarEventos() {
       aplicar();
       return;
     }
+    const gr = t.closest("[data-gran]");
+    if (gr) { estado.granMin = gr.dataset.gran; renderAba(); return; }
     const lado = t.closest("[data-lado]");
     if (lado) { estado.lado = lado.dataset.lado; renderAba(); return; }
     const gp = t.closest("[data-galpessoa]");
@@ -945,16 +961,18 @@ function renderEstat() {
   const gols = [];
   for (const g of lista) for (const x of golsVisiveis(g)) gols.push({ g, x, pro: x.time === R });
   const golsMin = gols.filter(o => o.x.min != null);
-  const contaB = bucketsMin().map(([lb, fn]) => {
+  const gran = estado.granMin;
+  const contaB = bucketsMin(gran).map(([lb, fn]) => {
     const em = golsMin.filter(o => fn(o.x));
     return { lb, t: em.length, pro: em.filter(o => o.pro).length, contra: em.filter(o => !o.pro).length };
   });
   const maxB = Math.max(1, ...contaB.map(c => c.t));
-  const graficoMin = `<div class="colunas densas">${contaB.map(c => {
+  const mostraLb = lb => gran !== "1" || isNaN(+lb) || +lb % 5 === 0 || lb === "1";
+  const graficoMin = `<div class="colunas ${gran === "tempos" ? "largas" : gran === "1" ? "densas minuto" : "densas"}">${contaB.map(c => {
     const pilha = total
       ? (c.t ? `<span style="flex:${c.t};background:var(--grena)"></span>` : "")
       : `${c.pro ? `<span style="flex:${c.pro};background:var(--v)"></span>` : ""}${c.contra ? `<span style="flex:${c.contra};background:var(--d)"></span>` : ""}`;
-    return `<div class="coluna" title="${c.lb}: ${total ? c.t + " gols" : `${c.pro} do ${refN}, ${c.contra} contra`}"><div class="barra-area"><span class="n">${c.t || ""}</span><div class="pilha" style="height:${(c.t / maxB) * 100}%">${pilha}</div></div><span class="lb">${c.lb}</span></div>`;
+    return `<div class="coluna" title="${c.lb}: ${total ? c.t + " gols" : `${c.pro} do ${refN}, ${c.contra} contra`}"><div class="barra-area"><span class="n">${c.t ? (gran === "tempos" ? `${c.t} <span class="pct">${pct(c.t / Math.max(1, golsMin.length))}</span>` : c.t) : ""}</span><div class="pilha" style="height:${(c.t / maxB) * 100}%">${pilha}</div></div><span class="lb">${mostraLb(c.lb) ? c.lb : ""}</span></div>`;
   }).join("")}</div>
     <div class="legenda">${total ? "" : `<span><i style="background:var(--v)"></i>Gols do ${refN}</span><span><i style="background:var(--d)"></i>Gols contra o ${refN}</span>`}${golsMin.length < gols.length ? `<span>${gols.length - golsMin.length} gol(s) sem minuto registrado</span>` : ""}</div>
     <div class="rolagem" style="margin-top:14px"><table class="tab"><tr><th>Faixa</th>${FAIXAS_GOL.map(f => `<th class="num">${f[0]}</th>`).join("")}</tr>
@@ -1061,7 +1079,12 @@ function renderEstat() {
 
   $("#conteudo").innerHTML = topo + `
     <div class="kpis">${kpis}</div>
-    <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""} · faixas de 5 minutos</small></h2><div class="cartao pad">${graficoMin}</div></div>
+    <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""} </small>
+      <div class="segmentado" style="margin-left:auto">
+        <button data-gran="5" class="${estado.granMin === "5" ? "on" : ""}">De 5 em 5</button>
+        <button data-gran="tempos" class="${estado.granMin === "tempos" ? "on" : ""}">Por tempo</button>
+        <button data-gran="1" class="${estado.granMin === "1" ? "on" : ""}">Minuto a minuto</button>
+      </div></h2><div class="cartao pad">${graficoMin}</div></div>
     ${listasJog}
     <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
     ${listasGrupo}
