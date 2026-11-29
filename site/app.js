@@ -1370,7 +1370,7 @@ function renderHall() {
             <div class="img" data-jogador="${id}" style="cursor:pointer">${j.foto ? `<img src="${esc(j.foto)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="falhaImg(this)">` : "⭐"}</div>
             <div><h3 class="nome-jog" data-jogador="${id}">${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele</p>
             ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
-            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(js).join(", ") || "ninguém mais")}</p>` : ""}
+            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(JOGOS.filter(g => [...g.emCampo].includes(id))).join(", ") || "ninguém mais")}</p>` : ""}
             <details><summary>Jogos</summary><ul>${js.map(g => `<li data-jogo="${g.id}">${dataJogo(g)} — ${placarCurto(g)}</li>`).join("")}</ul></details></div></div>`;
   }).join("") : `<div class="vazio">${esc(cap(quem))} ainda não viu nenhum jogador histórico em campo.</div>`}</div></div>
     </div>`;
