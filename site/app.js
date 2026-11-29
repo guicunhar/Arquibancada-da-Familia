@@ -367,9 +367,17 @@ function ini(p) {
   return `<span class="ini" title="${esc(pp?.nome)}" style="background:${pp?.cor || "#888"}">${esc((pp?.nome || "?").slice(0, 2))}</span>`;
 }
 
-function badge(g) {
-  const x = resultado(g);
-  return `<span class="res ${x || "N"}" title="${x ? { V: "Vitória", E: "Empate", D: "Derrota" }[x] + " do " + esc(nt(F.ref)) : "Sem o time de referência"}">${x || "·"}</span>`;
+function badge(g, R = F.ref) {
+  const x = resultado(g, R);
+  return `<span class="res ${x || "N"}" title="${x ? { V: "Vitória", E: "Empate", D: "Derrota" }[x] + " do " + esc(nt(R)) : "Sem o time de referência"}">${x || "·"}</span>`;
+}
+
+function timeDoJogador(g, id) {
+  for (const [t, ids] of g.escal) if (ids.includes(id)) return t;
+  for (const [t, x] of g.tecs) if (x === id) return t;
+  const gol = g.gols.find(x => x.jog === id);
+  if (gol) return gol.contra ? (gol.time === g.m ? g.v : g.m) : gol.time;
+  return null;
 }
 
 function placarCurto(g) {
@@ -383,13 +391,13 @@ function notaPenaltis(g) {
   return "";
 }
 
-function linhaJogo(g) {
+function linhaJogo(g, R = F.ref) {
   const fam = familiaresNoJogo(g);
   const pen = notaPenaltis(g);
   return `<div class="linha-jogo" data-jogo="${g.id}">
     <div class="lj-data">${dataJogo(g)}<small>${DIAS[g.dow]}${g.hora ? " · " + esc(g.hora) : ""}</small></div>
-    ${badge(g)}
-    <div class="lj-placar"><span class="t m ${g.m === F.ref ? "ref" : ""}">${esc(nt(g.m))}</span><span class="gols">${num(g.gm)} × ${num(g.gv)}</span><span class="t v ${g.v === F.ref ? "ref" : ""}">${esc(nt(g.v))}</span></div>
+    ${badge(g, R)}
+    <div class="lj-placar"><span class="t m ${g.m === R ? "ref" : ""}">${esc(nt(g.m))}</span><span class="gols">${num(g.gm)} × ${num(g.gv)}</span><span class="t v ${g.v === R ? "ref" : ""}">${esc(nt(g.v))}</span></div>
     <div class="lj-info"><b>${esc(g.camp)}</b>${esc([g.mm?.fase, pen].filter(Boolean).join(" · ") || (g.est ? g.est.curto + (g.est.cidade ? " · " + g.est.cidade.cidade : "") : ""))}</div>
     <div class="lj-pres">${fam.map(ini).join("")}</div>
     <div class="lj-extra">${g.fotos.length ? `📷 ${g.fotos.length}` : ""} ${g.hist ? '<span class="estrela" title="Jogo histórico">★</span>' : ""}</div>
@@ -1283,6 +1291,21 @@ function abrirJogador(id) {
   const porF = faixas.map(([a, b]) => golsPro.filter(o => o.x.min >= a && o.x.min <= b).length);
   const maxF = Math.max(1, ...porF);
   const rg = rankGlobal();
+  const REF = F.ref;
+  const refN = esc(nt(REF));
+  const timeEm = new Map(js.map(g => [g.id, timeDoJogador(g, id)]));
+  const lado = g => { const t = timeEm.get(g.id); return t === REF ? "pelo" : (g.m === REF || g.v === REF) ? "contra" : "outro"; };
+  const grupos = { pelo: [], contra: [], outro: [] };
+  js.forEach(g => grupos[lado(g)].push(g));
+  const golsDe = k => golsPro.filter(o => lado(o.g) === k).length;
+  const timesDe = k => [...new Set(grupos[k].map(g => timeEm.get(g.id)).filter(t => t != null))].map(nt).map(esc).join(", ");
+  const resumoLado = k => { const o = { V: 0, E: 0, D: 0 }; grupos[k].forEach(g => { const x = resultado(g, timeEm.get(g.id)); if (x) o[x]++; }); return o; };
+  const cardLado = (k, titulo, cls) => {
+    if (!grupos[k].length) return "";
+    const o = resumoLado(k);
+    const ng = golsDe(k);
+    return `<div class="lado-card ${cls}"><div class="rotulo-mini">${titulo}</div><div><b>${grupos[k].length}</b> jogo${grupos[k].length === 1 ? "" : "s"}${ng ? ` · <b>${ng}</b> gol${ng === 1 ? "" : "s"}` : ""}</div><div class="meta">${timesDe(k)} · <span class="vedd" style="gap:6px"><span class="v">${o.V}V</span><span class="e">${o.E}E</span><span class="d">${o.D}D</span></span></div></div>`;
+  };
   const idade = j.nasc ? `${dataBR(j.nasc)}` : "";
   $("#modal-corpo").innerHTML = `
     <div class="perfil">
@@ -1296,6 +1319,7 @@ function abrirJogador(id) {
           ${golsPro.length ? `<div class="kpi"><div class="val">${golsPro.length}</div><div class="nome">Gols vistos</div><div class="sub">${rg.gols.get(id)}º artilheiro visto${gols.length - golsPro.length ? ` · +${gols.length - golsPro.length} contra` : ""}</div></div>` : ""}
           ${comoTec ? `<div class="kpi"><div class="val">${comoTec}</div><div class="nome">Jogos como técnico</div><div class="sub">${rg.tec.get(id)}º técnico mais visto</div></div>` : ""}
         </div>
+        <div class="lados">${cardLado("pelo", `Pelo ${refN}`, "pelo")}${cardLado("contra", `Contra o ${refN}`, "contra")}${cardLado("outro", `Outros jogos`, "outro")}</div>
         <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default">${ini(p.id)} ${esc(p.nome)} · ${n}</span>`).join("")}</div>
         <div class="linha-filtro" style="margin-top:12px">
           <button class="btn" ${aplicarAttr({ jogador: id }, "jogos", false)}>Jogos com ele em campo</button>
@@ -1325,11 +1349,13 @@ function abrirJogador(id) {
       </div></div>
       <div><h3>Gols jogo a jogo <small class="meta" style="font-family:var(--texto);text-transform:none;font-weight:500">${golsPro.length} gols em ${linhas.length} jogos</small></h3>
         <div class="rolagem-lista" style="max-height:340px"><table class="tab">
-          <tr><th>Data</th><th></th><th>Jogo</th><th>Minutos</th></tr>
-          ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g)}</td><td>${placarCurto(g)}</td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m == null ? "sem minuto" : m + "'"}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
+          <tr><th>Data</th><th></th><th>Jogo</th><th>Por</th><th>Minutos</th></tr>
+          ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g, timeEm.get(g.id))}</td><td>${placarCurto(g)}</td><td><span class="tag-lado ${lado(g)}">${esc(nt(timeEm.get(g.id)))}${lado(g) === "contra" ? ` · contra o ${refN}` : ""}</span></td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m == null ? "sem minuto" : m + "'"}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
         </table></div></div>`;
   })() : ""}
-      <div><h3>Jogos que a família viu <small class="meta" style="font-family:var(--texto);text-transform:none;font-weight:500">${js.length}</small></h3><div class="lista-jogos rolagem-lista" style="max-height:480px">${[...js].reverse().map(linhaJogo).join("")}</div></div>
+      <div><h3>Jogos que a família viu <small class="meta" style="font-family:var(--texto);text-transform:none;font-weight:500">${js.length} · o V/E/D é do time em que ele jogou</small></h3><div>
+        ${[["pelo", `Pelo ${refN}`], ["contra", `Contra o ${refN}`], ["outro", "Outros jogos"]].filter(([k]) => grupos[k].length).map(([k, t]) => `<div class="sub-lado ${k}">${t} <span class="meta">· ${grupos[k].length}${k !== "pelo" && timesDe(k) ? " · pelo " + timesDe(k) : ""}</span></div><div class="lista-jogos rolagem-lista" style="max-height:330px">${[...grupos[k]].reverse().map(g => linhaJogo(g, timeEm.get(g.id))).join("")}</div>`).join("")}
+      </div></div>
     </div>`;
   $("#modal-corpo").scrollTop = 0;
   mostrarModal("jogador");
@@ -1501,7 +1527,7 @@ function renderHall() {
     const j = S.jogadores.get(id);
     return `<div class="cartao hall-item">
             <div class="img" data-jogador="${id}" style="cursor:pointer">${j.foto ? `<img src="${esc(j.foto)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="falhaImg(this)">` : "⭐"}</div>
-            <div><h3 class="nome-jog" data-jogador="${id}"><span class="pos">${psH[iH]}º</span> ${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele</p>
+            <div><h3 class="nome-jog" data-jogador="${id}"><span class="pos">${psH[iH]}º</span> ${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele${(() => { const c = js.filter(g => (g.m === FLU || g.v === FLU) && timeDoJogador(g, id) !== FLU).length; return c ? ` · <span class="tag-lado contra">${c} contra o ${esc(nt(FLU))}</span>` : ""; })()}</p>
             ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
             ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(JOGOS.filter(g => [...g.emCampo].includes(id))).join(", ") || "ninguém mais")}</p>` : ""}
             <details><summary>Jogos</summary><ul>${js.map(g => `<li data-jogo="${g.id}">${dataJogo(g)} — ${placarCurto(g)}</li>`).join("")}</ul></details></div></div>`;
