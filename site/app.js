@@ -1293,7 +1293,6 @@ function renderJogadores() {
       ${bloco(`Artilheiros vistos <small class="meta">${artil.size}</small>`, lst(artil, "bvd", "Nenhum gol aqui."))}
       ${bloco(`Quem mais jogou <small class="meta">${emCampo.size}</small>`, lst(emCampo, "bg", "Sem escalações registradas aqui."))}
       ${bloco(`Técnicos mais vistos <small class="meta">${tecs.size}</small>`, lst(tecs, "bg", "Sem técnicos registrados aqui."))}
-      ${bloco(`Gols contra <small class="meta">${contra.size}</small>`, lst(contra, "bd", "Nenhum gol contra aqui."))}
     </div>
     ${tabelasExtrasJogadores(lista, R, refN)}`;
 }
