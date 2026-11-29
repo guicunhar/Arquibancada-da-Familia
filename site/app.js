@@ -36,7 +36,7 @@ let lbIdx = 0;
 function filtrosPadrao() {
   return {
     pessoas: [], modo: "todas", escopo: "todos", time: null, ref: FLU,
-    camps: [], mm: "", fase: "", penaltis: false, finais: false,
+    camps: [], mm: "", fase: "", penaltis: false, finais: false, classif: "",
     estadio: null, cidade: null, pais: "", mando: "",
     anoDe: null, anoAte: null, meses: [], dias: [], dows: [], periodo: "",
     res: [], gpMin: null, gpMax: null, gcMin: null, gcMax: null, sdMin: null, sdMax: null, tgMin: null, tgMax: null,
@@ -266,6 +266,11 @@ function passa(g) {
   if (F.fase && g.mm?.fase !== F.fase) return false;
   if (F.penaltis && g.mm?.decisao !== "Pênaltis") return false;
   if (F.finais && !(g.mm?.fase || "").startsWith("Final")) return false;
+  if (F.classif) {
+    if (!g.mm || g.mm.classif == null || !rel(g)) return false;
+    if (F.classif === "sim" && g.mm.classif !== F.ref) return false;
+    if (F.classif === "nao" && g.mm.classif === F.ref) return false;
+  }
   if (F.estadio != null && g.est?.id !== F.estadio) return false;
   if (F.cidade != null && g.est?.cidade?.id !== F.cidade) return false;
   if (F.pais && g.est?.cidade?.pais !== F.pais) return false;
@@ -509,6 +514,7 @@ function chipsAtivos() {
   if (F.fase) add(`Fase: <b>${esc(F.fase)}</b>`, ["fase"]);
   if (F.penaltis) add("<b>Decidido nos pênaltis</b>", ["penaltis"]);
   if (F.finais) add("<b>Só finais</b>", ["finais"]);
+  if (F.classif) add(F.classif === "sim" ? `<b>${esc(nt(F.ref))} classificou</b>` : `<b>${esc(nt(F.ref))} eliminado</b>`, ["classif"]);
   if (F.estadio != null) add(`Estádio: <b>${esc(S.estadios.get(F.estadio)?.curto)}</b>`, ["estadio"]);
   if (F.cidade != null) add(`Cidade: <b>${esc(S.cidades.get(F.cidade)?.cidade)}</b>`, ["cidade"]);
   if (F.pais) add(`País: <b>${esc(F.pais)}</b>`, ["pais"]);
@@ -619,6 +625,7 @@ function montarGaveta() {
         <div class="campo">Mata-mata<select data-f="mm">${opcoesSelect([["sim", "Só mata-mata"], ["nao", "Sem mata-mata"]], F.mm, "todos")}</select></div>
         <div class="campo">Fase<select data-f="fase">${opcoesSelect(fases, F.fase, "qualquer")}</select></div>
       </div>
+      <div class="campo">Classificação do ${refN} (jogos decisivos)<select data-f="classif">${opcoesSelect([["sim", "Classificou"], ["nao", "Foi eliminado"]], F.classif, "qualquer")}</select></div>
       ${check("finais", "Só finais")}
       ${check("penaltis", "Decidido nos pênaltis")}
     </div>
@@ -1057,6 +1064,7 @@ function renderEstat() {
     ${listasJog}
     <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
     ${listasGrupo}
+    ${secaoMataMata(lista, total)}
     <div class="secao grade ${total ? "" : "g2"}">
       ${bloco(total ? "A família na arquibancada" : `A família nos jogos do ${refN}`, `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>`)}
       ${familiaAprov}
@@ -1064,6 +1072,71 @@ function renderEstat() {
     <div class="secao"><h2>Curiosidades</h2>${curiosidades(lista, total)}</div>
     <div class="secao" id="explorador"></div>`;
   renderExplorador();
+}
+
+function secaoMataMata(lista, total) {
+  const R = F.ref;
+  const refN = esc(nt(R));
+  const mm = lista.filter(g => g.mm);
+  if (!mm.length) return "";
+  const dec = mm.filter(g => g.mm.classif != null);
+  const ehFinal = g => (g.mm.fase || "").startsWith("Final");
+  const como = g => g.mm.decisao === "Pênaltis" ? "Pênaltis" : g.mm.decisao === "Prorrogação" ? "Prorrogação" : g.mm.tipo === "Volta" ? "Agregado" : "Tempo normal";
+  const pens = dec.filter(g => g.mm.decisao === "Pênaltis");
+  const kpi = (v, n, sub = "", attrs = "") => `<div class="kpi" ${attrs} ${attrs ? 'style="cursor:pointer"' : ""}><div class="val">${v}</div><div class="nome">${n}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const tagCl = g => total
+    ? `<span class="tag-lado outro">${esc(nt(g.mm.classif))}</span>`
+    : g.mm.classif === R ? `<span class="tag-lado pelo">Classificou</span>` : `<span class="tag-lado contra">Eliminado</span>`;
+  const tabelaDec = (js, vazio) => js.length ? `<div class="rolagem-lista"><table class="tab">
+      <tr><th>Data</th><th>Competição</th><th>Jogo</th><th>Decisão</th><th>${total ? "Classificado" : ""}</th></tr>
+      ${[...js].reverse().map(g => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td class="meta">${esc(g.camp)}<br>${esc(g.mm.fase)}</td><td>${placarCurto(g)}</td><td class="meta">${como(g)}</td><td>${tagCl(g)}</td></tr>`).join("")}
+    </table></div>` : `<div class="vazio">${vazio}</div>`;
+  if (total) {
+    return `<div class="secao"><h2>Mata-mata <small>${mm.length} jogos de mata-mata, ${dec.length} decisivos</small></h2>
+      <div class="kpis">
+        ${kpi(mm.length, "Jogos de mata-mata", "", aplicarAttr({ mm: "sim" }))}
+        ${kpi(dec.length, "Jogos decisivos", "volta ou jogo único")}
+        ${kpi(mm.filter(ehFinal).length, "Jogos de final", "", aplicarAttr({ finais: true }))}
+        ${kpi(pens.length, "Decididos nos pênaltis", "", aplicarAttr({ penaltis: true }))}
+        ${kpi(dec.filter(g => g.mm.decisao === "Prorrogação").length, "Decididos na prorrogação")}
+      </div>
+      <div class="grade g2" style="margin-top:20px">
+        ${bloco(`Disputas de pênaltis <small class="meta">${pens.length}</small>`, tabelaDec(pens, "Nenhuma disputa de pênaltis aqui."))}
+        ${bloco(`Todas as decisões <small class="meta">${dec.length}</small>`, tabelaDec(dec, "Nenhum jogo decisivo aqui."))}
+      </div></div>`;
+  }
+  const cls = dec.filter(g => g.mm.classif === R);
+  const finaisDec = dec.filter(ehFinal);
+  const finaisGanhas = finaisDec.filter(g => g.mm.classif === R);
+  const pensGanhos = pens.filter(g => g.mm.classif === R);
+  const grupoTab = (fn, rotulo, attrs) => {
+    const linhas = agrupar(dec, fn).map(([k, js]) => [k, js.length, js.filter(g => g.mm.classif === R).length])
+      .sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+    if (!linhas.length) return `<div class="vazio">Nada aqui.</div>`;
+    const ps = posicoes(linhas.map(l => l[1]));
+    return `<div class="rolagem-lista"><table class="tab compacta">
+      <tr><th class="num">#</th><th></th><th class="num" title="Decisões">Dec.</th><th class="num" title="Classificou">Class.</th><th class="num" title="Eliminado">Elim.</th><th class="num">%</th></tr>
+      ${linhas.map(([k, n, c], i) => `<tr class="clic" ${attrs(k)}><td class="num pos">${ps[i]}º</td><td>${rotulo(k)}</td><td class="num"><b>${n}</b></td><td class="num" style="color:var(--v)">${c}</td><td class="num" style="color:var(--d)">${n - c}</td><td class="num">${pct(c / n)}</td></tr>`).join("")}
+    </table></div>`;
+  };
+  return `<div class="secao"><h2>Mata-mata <small>${mm.length} jogos de mata-mata do ${refN}, ${dec.length} decisivos (volta ou jogo único)</small></h2>
+    <div class="kpis">
+      ${kpi(dec.length, "Decisões vistas", `${mm.length - dec.length} jogos de ida`, aplicarAttr({ classif: "" , mm: "sim" }))}
+      ${kpi(`<span style="color:var(--v)">${cls.length}</span>`, "Classificações", "", aplicarAttr({ classif: "sim" }))}
+      ${kpi(`<span style="color:var(--d)">${dec.length - cls.length}</span>`, "Eliminações", "", aplicarAttr({ classif: "nao" }))}
+      ${kpi(dec.length ? pct(cls.length / dec.length) : "–", "Aproveitamento", "classificações / decisões")}
+      ${kpi(`${finaisGanhas.length}<span style="font-size:18px;color:var(--fraco)"> de ${finaisDec.length}</span>`, "Finais vencidas", "jogo decisivo da final", aplicarAttr({ finais: true, classif: "sim" }))}
+      ${kpi(`${pensGanhos.length}<span style="font-size:18px;color:var(--fraco)"> de ${pens.length}</span>`, "Pênaltis vencidos", "", aplicarAttr({ penaltis: true }))}
+    </div>
+    <div class="grade g3" style="margin-top:20px">
+      ${bloco("Por fase", grupoTab(g => g.mm.fase, k => esc(k), k => aplicarAttr({ fase: k })))}
+      ${bloco("Por campeonato", grupoTab(g => g.campId, k => esc(S.camps.get(k)), k => aplicarAttr({ camps: [k], mm: "sim" })))}
+      ${bloco("Por adversário", grupoTab(g => rel(g).adv, k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k, mm: "sim" })))}
+    </div>
+    <div class="grade g2" style="margin-top:24px">
+      ${bloco(`Disputas de pênaltis <small class="meta">${pensGanhos.length} vencida${pensGanhos.length === 1 ? "" : "s"}, ${pens.length - pensGanhos.length} perdida${pens.length - pensGanhos.length === 1 ? "" : "s"}</small>`, tabelaDec(pens, "Nenhuma disputa de pênaltis aqui."))}
+      ${bloco(`Todas as decisões <small class="meta">${dec.length}</small>`, tabelaDec(dec, "Nenhum jogo decisivo aqui."))}
+    </div></div>`;
 }
 
 function curiosidades(lista, total) {
@@ -1133,7 +1206,7 @@ function curiosidades(lista, total) {
 }
 
 const FAIXAS_PUB = [[0, 5000, "até 5 mil"], [5000, 10000, "5 a 10 mil"], [10000, 20000, "10 a 20 mil"], [20000, 30000, "20 a 30 mil"], [30000, 40000, "30 a 40 mil"], [40000, 50000, "40 a 50 mil"], [50000, 60000, "50 a 60 mil"], [60000, 80000, "60 a 80 mil"], [80000, 1e9, "mais de 80 mil"]];
-const DIMS_TIME = new Set(["adv", "mando", "resultado", "placar", "tecref", "tecadv"]);
+const DIMS_TIME = new Set(["adv", "mando", "resultado", "placar", "tecref", "tecadv", "classif"]);
 
 function dims() {
   const refN = nt(F.ref);
@@ -1153,6 +1226,7 @@ function dims() {
     adv: [`Adversário do ${refN}`, g => rel(g)?.adv ?? -1, k => k === -1 ? "—" : nt(k)],
     mando: [`Mando do ${refN}`, g => { const r = rel(g); return r ? (r.lado === "M" ? "Mandante" : "Visitante") : "—"; }, k => k],
     fase: ["Fase (mata-mata)", g => g.mm?.fase || "Não é mata-mata", k => k],
+    classif: [`Classificação do ${refN} em mata-mata`, g => g.mm?.classif != null && rel(g) ? (g.mm.classif === F.ref ? "Classificou" : "Eliminado") : "—", k => k === "—" ? "Não é jogo decisivo" : k],
     resultado: ["Resultado", g => resultado(g) || "—", k => ({ V: "Vitória", E: "Empate", D: "Derrota" }[k] || "—")],
     placar: [`Placar (${refN} primeiro)`, g => { const r = rel(g); return r && r.pro != null ? `${r.pro} × ${r.contra}` : "—"; }, k => k],
     totalgols: ["Total de gols no jogo", g => (g.gm ?? 0) + (g.gv ?? 0), k => `${k} gol${k === 1 ? "" : "s"}`, true],
@@ -1217,7 +1291,8 @@ function aplicarDim(dim, k) {
     pais: () => k !== "?" ? { pais: k } : null, camp: () => k ? { camps: [k] } : null, adv: () => k !== -1 ? { escopo: "time", time: k } : null,
     times: () => ({ escopo: "time", time: k }),
     mando: () => k === "Mandante" ? { mando: "casa" } : k === "Visitante" ? { mando: "fora" } : null,
-    fase: () => k === "Não é mata-mata" ? { mm: "nao" } : { fase: k }, resultado: () => k !== "—" ? { res: [k] } : null,
+    fase: () => k === "Não é mata-mata" ? { mm: "nao" } : { fase: k },
+    classif: () => k === "Classificou" ? { classif: "sim" } : k === "Eliminado" ? { classif: "nao" } : null, resultado: () => k !== "—" ? { res: [k] } : null,
     placar: () => { if (k === "—") return null; const [a, b] = k.split(" × ").map(Number); return { gpMin: a, gpMax: a, gcMin: b, gcMax: b }; },
     totalgols: () => ({ tgMin: k, tgMax: k }), pessoa: () => ({ pessoas: [...new Set([...F.pessoas, k])] }),
     arb: () => k ? { arbitro: k } : null, tecref: () => k ? { tecnico: k } : null, tecadv: () => k ? { tecnico: k } : null,
