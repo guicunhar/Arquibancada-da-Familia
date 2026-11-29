@@ -40,7 +40,7 @@ function filtrosPadrao() {
     estadio: null, cidade: null, pais: "", mando: "",
     anoDe: null, anoAte: null, meses: [], dias: [], dows: [], periodo: "",
     res: [], gpMin: null, gpMax: null, gcMin: null, gcMax: null, sdMin: null, sdMax: null, tgMin: null, tgMax: null,
-    golLado: "qualquer", minDe: null, minAte: null, decisivo: false, virada: false, saiuAtras: false, sofreuVirada: false,
+    golLado: "qualquer", minDe: null, minAte: null, perGol: "", decisivo: false, virada: false, saiuAtras: false, sofreuVirada: false,
     jogador: null, artilheiro: null, tecnico: null, arbitro: null,
     historico: false, comFotos: false, pubMin: null, texto: "", estModo: "time"
   };
@@ -103,7 +103,7 @@ function montar(D) {
     ids.forEach(x => g.emCampo.add(x));
   }
   for (const [j, jog, t] of D.tecnicos) JOGO.get(j)?.tecs.set(t, jog);
-  for (const [j, t, jog, min, contra] of D.gols) JOGO.get(j)?.gols.push({ time: t, jog, min, contra: !!contra });
+  for (const [j, t, jog, min, contra, acr] of D.gols) JOGO.get(j)?.gols.push({ time: t, jog, min, contra: !!contra, acr: acr || 0 });
   for (const [id, j, drive, leg] of D.fotos) {
     const g = JOGO.get(j);
     if (!g || !drive) continue;
@@ -145,6 +145,37 @@ const nomeJog = id => S.jogadores.get(id)?.nome ?? "?";
 const nomePessoa = id => S.pessoas.get(id)?.nome ?? "?";
 const dataJogo = g => `${pad(g.dia)}/${pad(g.mes)}/${g.ano}`;
 const periodo = g => !g.hora ? "Sem horário" : (+g.hora.slice(0, 2) < 12 ? "Manhã" : +g.hora.slice(0, 2) < 18 ? "Tarde" : "Noite");
+const fmtMin = x => x.min == null ? "?" : (x.acr ? `${x.min}+${x.acr}` : `${x.min}`) + "'";
+const chaveMin = x => x.min == null ? 1e6 : x.min * 100 + (x.acr || 0);
+const FAIXAS_GOL = [
+  ["0'–15'", x => x.min <= 15],
+  ["16'–30'", x => x.min >= 16 && x.min <= 30],
+  ["31'–45'", x => x.min >= 31 && x.min <= 45 && !x.acr],
+  ["45+", x => x.min === 45 && x.acr > 0],
+  ["46'–60'", x => x.min >= 46 && x.min <= 60],
+  ["61'–75'", x => x.min >= 61 && x.min <= 75],
+  ["76'–90'", x => x.min >= 76 && x.min <= 90 && !x.acr],
+  ["90+", x => x.min === 90 && x.acr > 0],
+  ["Prorrogação", x => x.min > 90]
+];
+function bucketsMin() {
+  const b = [];
+  for (let a = 1; a <= 41; a += 5) b.push([`${a === 1 ? 0 : a}–${a + 4}`, x => x.min >= (a === 1 ? 0 : a) && x.min <= a + 4 && !(x.min === 45 && x.acr > 0)]);
+  b.push(["45+", x => x.min === 45 && x.acr > 0]);
+  for (let a = 46; a <= 86; a += 5) b.push([`${a}–${a + 4}`, x => x.min >= a && x.min <= a + 4 && !(x.min === 90 && x.acr > 0)]);
+  b.push(["90+", x => x.min === 90 && x.acr > 0]);
+  b.push(["Prorr.", x => x.min > 90]);
+  return b;
+}
+const PERIODOS_GOL = {
+  "1t": ["1º tempo, com acréscimos", x => x.min <= 45],
+  "1ta": ["Acréscimos do 1º tempo", x => x.min === 45 && x.acr > 0],
+  "2t": ["2º tempo, com acréscimos", x => x.min >= 46 && x.min <= 90],
+  "2ta": ["Acréscimos do 2º tempo", x => x.min === 90 && x.acr > 0],
+  "acr": ["Qualquer acréscimo", x => x.acr > 0],
+  "normal": ["Tempo normal (sem prorrogação)", x => x.min <= 90],
+  "prorr": ["Prorrogação", x => x.min > 90]
+};
 const cidadeTxt = c => !c ? "" : c.cidade + (c.pais === "Brasil" ? (c.estado ? `/${c.estado}` : "") : ` · ${c.pais}`);
 const familiaresNoJogo = g => [...g.pres].filter(p => S.pessoas.get(p)?.familia);
 
@@ -165,13 +196,13 @@ function analise(g, R = F.ref) {
   let a = null;
   if (r) {
     const ok = g.gols.length === (g.gm ?? 0) + (g.gv ?? 0) && g.gols.every(x => x.min != null);
-    const gs = [...g.gols].sort((x, y) => (x.min ?? 999) - (y.min ?? 999));
+    const gs = [...g.gols].sort((x, y) => chaveMin(x) - chaveMin(y));
     let p = 0, c = 0, atras = false, frente = false;
     const seq = [];
     for (const x of gs) {
       const pro = x.time === R;
       if (pro) p++; else c++;
-      seq.push({ min: x.min, pro, p, c, gol: x });
+      seq.push({ min: x.min, acr: x.acr, pro, p, c, gol: x });
       if (p < c) atras = true;
       if (p > c) frente = true;
     }
@@ -199,8 +230,9 @@ function golLadoOk(g, x) {
   return F.golLado === "pro" ? x.time === F.ref : x.time !== F.ref;
 }
 function golMinOk(x) {
-  if (F.minDe == null && F.minAte == null) return true;
+  if (F.minDe == null && F.minAte == null && !F.perGol) return true;
   if (x.min == null) return false;
+  if (F.perGol && PERIODOS_GOL[F.perGol] && !PERIODOS_GOL[F.perGol][1](x)) return false;
   return (F.minDe == null || x.min >= F.minDe) && (F.minAte == null || x.min <= F.minAte);
 }
 function golsVisiveis(g) {
@@ -262,7 +294,7 @@ function passa(g) {
   const tg = (g.gm ?? 0) + (g.gv ?? 0);
   if (F.tgMin != null && tg < F.tgMin) return false;
   if (F.tgMax != null && tg > F.tgMax) return false;
-  const filtroGol = F.minDe != null || F.minAte != null || F.golLado !== "qualquer";
+  const filtroGol = F.minDe != null || F.minAte != null || F.golLado !== "qualquer" || !!F.perGol;
   if (F.decisivo) {
     const a = analise(g);
     if (!a || !a.decisivo) return false;
@@ -492,10 +524,11 @@ function chipsAtivos() {
   if (F.gcMin != null || F.gcMax != null) add(`Gols contra: <b>${faixa(F.gcMin, F.gcMax)}</b>`, ["gcMin", "gcMax"]);
   if (F.sdMin != null || F.sdMax != null) add(`Saldo: <b>${faixa(F.sdMin, F.sdMax)}</b>`, ["sdMin", "sdMax"]);
   if (F.tgMin != null || F.tgMax != null) add(`Total de gols: <b>${faixa(F.tgMin, F.tgMax)}</b>`, ["tgMin", "tgMax"]);
-  if (F.minDe != null || F.minAte != null || F.golLado !== "qualquer" || F.decisivo) {
+  if (F.minDe != null || F.minAte != null || F.golLado !== "qualquer" || F.decisivo || F.perGol) {
     const lado = { qualquer: "", pro: ` do ${esc(nt(F.ref))}`, contra: " do adversário" }[F.golLado];
     const min = F.minDe != null || F.minAte != null ? ` entre ${F.minDe ?? 0}' e ${F.minAte ?? "fim"}` : "";
-    add(`<b>${F.decisivo ? "Gol que definiu o resultado" : "Gol"}${lado}${min}</b>`, ["minDe", "minAte", "golLado", "decisivo"]);
+    const per = F.perGol && PERIODOS_GOL[F.perGol] ? ` (${PERIODOS_GOL[F.perGol][0].toLowerCase()})` : "";
+    add(`<b>${F.decisivo ? "Gol que definiu o resultado" : "Gol"}${lado}${min}${per}</b>`, ["minDe", "minAte", "golLado", "decisivo", "perGol"]);
   }
   if (F.virada) add("<b>Virada</b>", ["virada"]);
   if (F.saiuAtras) add("<b>Saiu atrás no placar</b>", ["saiuAtras"]);
@@ -565,10 +598,11 @@ function montarGaveta() {
       <h4>Gols e minutos</h4>
       <div class="campo">Gol de
         <select data-f="golLado"><option value="qualquer" ${F.golLado === "qualquer" ? "selected" : ""}>qualquer time</option><option value="pro" ${F.golLado === "pro" ? "selected" : ""}>${refN}</option><option value="contra" ${F.golLado === "contra" ? "selected" : ""}>adversário do ${refN}</option></select></div>
-      <div class="campo">Minuto do gol (de · até)<div class="par">${numInput("minDe", "ex: 90")}${numInput("minAte", "ex: 120")}</div></div>
+      <div class="campo">Minuto do gol (de · até)<div class="par">${numInput("minDe", "ex: 80")}${numInput("minAte", "ex: 90")}</div></div>
+      <div class="campo">Período do gol<select data-f="perGol">${opcoesSelect(Object.entries(PERIODOS_GOL).map(([k, v]) => [k, v[0]]), F.perGol, "qualquer momento")}</select></div>
       ${check("decisivo", "Esse gol definiu o resultado (gol da vitória, da derrota ou do empate final)")}
       <div class="campo" style="margin-top:8px">Gol marcado por${inputJog("artilheiro", "digite o nome do jogador")}</div>
-      <div class="dica">Os acréscimos estão como minuto 91, 92… Os minutos de gols nas Estatísticas seguem esses filtros.</div>
+      <div class="dica">Um gol aos 90+3 conta como minuto 90; use o período do gol para separar os acréscimos. Os minutos de 91 em diante são da prorrogação. Os gráficos de minutos nas Estatísticas seguem esses filtros.</div>
     </div>
     <div class="grupo-f">
       <h4>Quando</h4>
@@ -903,28 +937,23 @@ function renderEstat() {
   const gols = [];
   for (const g of lista) for (const x of golsVisiveis(g)) gols.push({ g, x, pro: x.time === R });
   const golsMin = gols.filter(o => o.x.min != null);
-  const faixas = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75], [76, 90], [91, 200]];
-  const nomeFaixa = ([a, b]) => b > 120 ? "90+ / prorr." : `${a === 1 ? 0 : a}'–${b}'`;
-  const buckets = [];
-  for (let a = 1; a <= 90; a += 5) buckets.push([a, a + 4]);
-  buckets.push([91, 200]);
-  const contaB = buckets.map(([a, b]) => {
-    const em = golsMin.filter(o => o.x.min >= a && o.x.min <= b);
-    return { lb: b > 120 ? "90+" : `${a - 1}–${b}`, t: em.length, pro: em.filter(o => o.pro).length, contra: em.filter(o => !o.pro).length };
+  const contaB = bucketsMin().map(([lb, fn]) => {
+    const em = golsMin.filter(o => fn(o.x));
+    return { lb, t: em.length, pro: em.filter(o => o.pro).length, contra: em.filter(o => !o.pro).length };
   });
   const maxB = Math.max(1, ...contaB.map(c => c.t));
   const graficoMin = `<div class="colunas densas">${contaB.map(c => {
     const pilha = total
       ? (c.t ? `<span style="flex:${c.t};background:var(--grena)"></span>` : "")
       : `${c.pro ? `<span style="flex:${c.pro};background:var(--v)"></span>` : ""}${c.contra ? `<span style="flex:${c.contra};background:var(--d)"></span>` : ""}`;
-    return `<div class="coluna" title="${c.lb}': ${total ? c.t + " gols" : `${c.pro} do ${refN}, ${c.contra} contra`}"><div class="barra-area"><span class="n">${c.t || ""}</span><div class="pilha" style="height:${(c.t / maxB) * 100}%">${pilha}</div></div><span class="lb">${c.lb}</span></div>`;
+    return `<div class="coluna" title="${c.lb}: ${total ? c.t + " gols" : `${c.pro} do ${refN}, ${c.contra} contra`}"><div class="barra-area"><span class="n">${c.t || ""}</span><div class="pilha" style="height:${(c.t / maxB) * 100}%">${pilha}</div></div><span class="lb">${c.lb}</span></div>`;
   }).join("")}</div>
     <div class="legenda">${total ? "" : `<span><i style="background:var(--v)"></i>Gols do ${refN}</span><span><i style="background:var(--d)"></i>Gols contra o ${refN}</span>`}${golsMin.length < gols.length ? `<span>${gols.length - golsMin.length} gol(s) sem minuto registrado</span>` : ""}</div>
-    <div class="rolagem" style="margin-top:14px"><table class="tab"><tr><th>Faixa</th>${faixas.map(f => `<th class="num">${nomeFaixa(f)}</th>`).join("")}</tr>
+    <div class="rolagem" style="margin-top:14px"><table class="tab"><tr><th>Faixa</th>${FAIXAS_GOL.map(f => `<th class="num">${f[0]}</th>`).join("")}</tr>
     ${total
-      ? `<tr><td>Gols</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>`
-      : `<tr><td>Do ${refN}</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>
-         <tr><td>Contra</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => !o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>`}</table></div>`;
+      ? `<tr><td>Gols</td>${FAIXAS_GOL.map(([, fn]) => `<td class="num">${golsMin.filter(o => fn(o.x)).length}</td>`).join("")}</tr>`
+      : `<tr><td>Do ${refN}</td>${FAIXAS_GOL.map(([, fn]) => `<td class="num">${golsMin.filter(o => o.pro && fn(o.x)).length}</td>`).join("")}</tr>
+         <tr><td>Contra</td>${FAIXAS_GOL.map(([, fn]) => `<td class="num">${golsMin.filter(o => !o.pro && fn(o.x)).length}</td>`).join("")}</tr>`}</table></div>`;
 
   const semContra = gols.filter(o => !o.x.contra && o.x.jog);
   const escalados = [];
@@ -1074,6 +1103,8 @@ function curiosidades(lista, total) {
     if (viradas) cardFiltro(`Viradas do ${refN}`, { virada: true }, `${viradas} jogo${viradas > 1 ? "s" : ""}`);
     const sofreu = comRes.filter(g => analise(g)?.sofreuVirada).length;
     if (sofreu) cardFiltro("Viradas sofridas", { sofreuVirada: true }, `${sofreu} jogo${sofreu > 1 ? "s" : ""}`);
+    const nosAcr = comRes.filter(g => { const a = analise(g); return a?.decisivo && a.decisivo.pro && a.decisivo.acr > 0 && resultado(g) === "V"; }).length;
+    if (nosAcr) cardFiltro("Vitórias com gol decisivo nos acréscimos", { decisivo: true, golLado: "pro", perGol: "acr", res: ["V"] }, `${nosAcr} jogo${nosAcr > 1 ? "s" : ""}`);
     const tardios = comRes.filter(g => { const a = analise(g); return a?.decisivo && a.decisivo.pro && a.decisivo.min >= 85 && resultado(g) === "V"; }).length;
     if (tardios) cardFiltro("Vitórias com gol decisivo do 85' em diante", { decisivo: true, golLado: "pro", minDe: 85, res: ["V"] }, `${tardios} jogo${tardios > 1 ? "s" : ""}`);
     const pens = lista.filter(g => g.mm?.decisao === "Pênaltis");
@@ -1083,9 +1114,17 @@ function curiosidades(lista, total) {
   if (mais) card("Jogo com mais gols", mais, `${tg(mais)} gols`);
   const pub = [...lista].filter(g => g.pub).sort((a, b) => b.pub - a.pub)[0];
   if (pub) card("Maior público", pub, milhar(pub.pub));
-  let tardio = null;
-  for (const g of lista) for (const x of golsVisiveis(g)) if (x.min != null && (!tardio || x.min > tardio.x.min)) tardio = { g, x };
-  if (tardio) card("Gol mais tardio", tardio.g, `${tardio.x.min}' · ${esc(tardio.x.jog ? nomeJog(tardio.x.jog) : "?")}${tardio.x.contra ? " (contra)" : ""}`);
+  let tardio = null, tardioP = null, nAcr = 0;
+  for (const g of lista) for (const x of golsVisiveis(g)) {
+    if (x.min == null) continue;
+    if (x.acr > 0) nAcr++;
+    if (x.min <= 90 && (!tardio || chaveMin(x) > chaveMin(tardio.x))) tardio = { g, x };
+    if (x.min > 90 && (!tardioP || chaveMin(x) > chaveMin(tardioP.x))) tardioP = { g, x };
+  }
+  const autor = x => `${fmtMin(x)}, ${esc(x.jog ? nomeJog(x.jog) : "?")}${x.contra ? " (contra)" : ""}`;
+  if (tardio) card("Gol mais tardio no tempo normal", tardio.g, autor(tardio.x));
+  if (tardioP) card("Gol mais tardio na prorrogação", tardioP.g, autor(tardioP.x));
+  if (nAcr) cardFiltro("Gols nos acréscimos", { perGol: "acr" }, `${nAcr} gol${nAcr > 1 ? "s" : ""}`);
   if (lista.length) {
     card("Primeiro jogo", lista[0], DIAS[lista[0].dow]);
     card("Último jogo", lista.at(-1), DIAS[lista.at(-1).dow]);
@@ -1227,7 +1266,7 @@ function renderJogadores() {
   const R = F.ref;
   const refN = esc(nt(R));
   const lado = estado.lado;
-  const ladoOk = (g, t) => lado === "todos" || (lado === "ref" ? t === R : rel(g) ? t !== R : true);
+  const ladoOk = (g, t) => lado === "todos" || (lado === "ref" ? t === R : !!rel(g) && t !== R);
   const emCampo = new Map(), times = new Map(), artil = new Map(), tecs = new Map(), contra = new Map();
   const somaTime = (id, t) => { if (!times.has(id)) times.set(id, new Map()); times.get(id).set(t, (times.get(id).get(t) || 0) + 1); };
   for (const g of lista) {
@@ -1249,7 +1288,7 @@ function renderJogadores() {
   $("#conteudo").innerHTML = `
     <div class="cabeca"><div><h1>Jogadores</h1><p>${tituloQuem()} · ${lista.length} jogos</p></div>
       <div class="linha-filtro"><input type="search" id="busca-jogador" list="dl-jogadores" placeholder="Procurar jogador ou técnico" style="width:280px">
-      <div class="segmentado"><button data-lado="todos" class="${lado === "todos" ? "on" : ""}">Todos</button><button data-lado="ref" class="${lado === "ref" ? "on" : ""}">Do ${refN}</button><button data-lado="adv" class="${lado === "adv" ? "on" : ""}">Adversários do ${refN}</button></div></div></div>
+      <div class="segmentado"><button data-lado="todos" class="${lado === "todos" ? "on" : ""}">Todos</button><button data-lado="ref" class="${lado === "ref" ? "on" : ""}">Pelo ${refN}</button><button data-lado="adv" class="${lado === "adv" ? "on" : ""}">Contra o ${refN}</button></div></div></div>
     <div class="grade g2">
       ${bloco(`Artilheiros vistos <small class="meta">${artil.size}</small>`, lst(artil, "bvd", "Nenhum gol aqui."))}
       ${bloco(`Quem mais jogou <small class="meta">${emCampo.size}</small>`, lst(emCampo, "bg", "Sem escalações registradas aqui."))}
@@ -1292,8 +1331,7 @@ function abrirJogador(id) {
     for (const [t, x] of g.tecs) if (x === id) times.set(t, (times.get(t) || 0) + 1);
   }
   const fam = FAMILIA.map(p => [p, js.filter(g => g.pres.has(p.id)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-  const faixas = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75], [76, 90], [91, 200]];
-  const porF = faixas.map(([a, b]) => golsPro.filter(o => o.x.min >= a && o.x.min <= b).length);
+  const porF = FAIXAS_GOL.map(([, fn]) => golsPro.filter(o => o.x.min != null && fn(o.x)).length);
   const maxF = Math.max(1, ...porF);
   const rg = rankGlobal();
   const REF = F.ref;
@@ -1338,24 +1376,21 @@ function abrirJogador(id) {
     const porJogo = new Map();
     for (const o of golsPro) {
       if (!porJogo.has(o.g.id)) porJogo.set(o.g.id, { g: o.g, mins: [] });
-      porJogo.get(o.g.id).mins.push(o.x.min);
+      porJogo.get(o.g.id).mins.push(o.x);
     }
     const linhas = [...porJogo.values()].reverse();
-    const buckets = [];
-    for (let a = 1; a <= 90; a += 5) buckets.push([a, a + 4]);
-    buckets.push([91, 200]);
-    const cb = buckets.map(([a, b]) => ({ lb: b > 120 ? "90+" : `${a - 1}–${b}`, n: golsPro.filter(o => o.x.min >= a && o.x.min <= b).length }));
+    const cb = bucketsMin().map(([lb, fn]) => ({ lb, n: golsPro.filter(o => o.x.min != null && fn(o.x)).length }));
     const mb = Math.max(1, ...cb.map(c => c.n));
     const semMin = golsPro.filter(o => o.x.min == null).length;
     return `<div><h3>Minutos dos gols</h3>
       <div class="grade g2" style="align-items:start">
-        <div class="barras">${faixas.map((f, i) => barraL(f[1] > 120 ? "90+ / prorrogação" : `${f[0] === 1 ? 0 : f[0]}' a ${f[1]}'`, porF[i], maxF, "", "bvd")).join("")}${semMin ? `<div class="meta">${semMin} gol(s) sem minuto registrado</div>` : ""}</div>
-        <div class="colunas densas" style="height:170px">${cb.map(c => `<div class="coluna" title="${c.lb}': ${c.n} gol(s)"><div class="barra-area"><span class="n">${c.n || ""}</span><div class="pilha" style="height:${(c.n / mb) * 100}%">${c.n ? `<span style="flex:1;background:var(--verde)"></span>` : ""}</div></div><span class="lb">${c.lb}</span></div>`).join("")}</div>
+        <div class="barras">${FAIXAS_GOL.map((f, i) => barraL(f[0], porF[i], maxF, "", "bvd")).join("")}${semMin ? `<div class="meta">${semMin} gol(s) sem minuto registrado</div>` : ""}</div>
+        <div class="colunas densas" style="height:170px">${cb.map(c => `<div class="coluna" title="${c.lb}: ${c.n} gol(s)"><div class="barra-area"><span class="n">${c.n || ""}</span><div class="pilha" style="height:${(c.n / mb) * 100}%">${c.n ? `<span style="flex:1;background:var(--verde)"></span>` : ""}</div></div><span class="lb">${c.lb}</span></div>`).join("")}</div>
       </div></div>
       <div><h3>Gols jogo a jogo <small class="meta" style="font-weight:500">${golsPro.length} gols em ${linhas.length} jogos</small></h3>
         <div class="rolagem-lista" style="max-height:340px"><table class="tab">
           <tr><th>Data</th><th></th><th>Jogo</th><th>Por</th><th>Minutos</th></tr>
-          ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g, timeEm.get(g.id))}</td><td>${placarCurto(g)}</td><td><span class="tag-lado ${lado(g)}">${esc(nt(timeEm.get(g.id)))}${lado(g) === "contra" ? ` · contra o ${refN}` : ""}</span></td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m == null ? "sem minuto" : m + "'"}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
+          ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g, timeEm.get(g.id))}</td><td>${placarCurto(g)}</td><td><span class="tag-lado ${lado(g)}">${esc(nt(timeEm.get(g.id)))}${lado(g) === "contra" ? ` · contra o ${refN}` : ""}</span></td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m.min == null ? "sem minuto" : fmtMin(m)}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
         </table></div></div>`;
   })() : ""}
       <div><h3>Jogos que a família viu <small class="meta" style="font-weight:500">${js.length} · o V/E/D é do time em que ele jogou</small></h3><div>
@@ -1394,7 +1429,7 @@ function abrirJogo(id, mexerHash = true) {
   const naFoto = new Set();
   g.fotos.forEach(f => f.pessoas.forEach(p => { if (!S.pessoas.get(p)?.familia) naFoto.add(p); }));
   const golsDe = t => g.gols.filter(x => x.time === t);
-  const golHtml = x => `<span><span class="minuto">${x.min ?? "?"}'</span> <span class="${x.jog ? "nome-jog" : ""}" ${x.jog ? `data-jogador="${x.jog}"` : ""}>${esc(x.jog ? nomeJog(x.jog) : "?")}</span>${x.contra ? " (contra)" : ""}</span>`;
+  const golHtml = x => `<span><span class="minuto">${fmtMin(x)}</span> <span class="${x.jog ? "nome-jog" : ""}" ${x.jog ? `data-jogador="${x.jog}"` : ""}>${esc(x.jog ? nomeJog(x.jog) : "?")}</span>${x.contra ? " (contra)" : ""}</span>`;
   const goleadores = new Map();
   g.gols.forEach(x => { if (x.jog && !x.contra) goleadores.set(x.jog, (goleadores.get(x.jog) || 0) + 1); });
   const escal = t => {
@@ -1407,7 +1442,7 @@ function abrirJogo(id, mexerHash = true) {
   const a = analise(g);
   const marcas = [];
   if (a?.virada) marcas.push(`Virada do ${esc(nt(F.ref))}`);
-  if (a?.decisivo && resultado(g) !== "E") marcas.push(`Gol decisivo aos ${a.decisivo.min}'`);
+  if (a?.decisivo && resultado(g) !== "E") marcas.push(`Gol decisivo aos ${fmtMin(a.decisivo)}`);
   $("#modal-corpo").innerHTML = `
     <div class="placar-modal">
       <div class="camp">${esc(g.camp)}${mm ? " · " + esc(mm.fase) + (mm.tipo ? ` (${mm.tipo === "Único" ? "jogo único" : "jogo de " + mm.tipo.toLowerCase()})` : "") : ""}</div>
@@ -1558,7 +1593,7 @@ function renderLembrancas() {
     const anos = a - g.ano;
     const fam = familiaresNoJogo(g);
     const fotosIds = g.fotos.map(f => f.id).join(",");
-    const gols = g.gols.filter(x => x.jog).map(x => `${nomeJog(x.jog)} ${x.min ?? "?"}'${x.contra ? " (contra)" : ""}`);
+    const gols = g.gols.filter(x => x.jog).map(x => `${nomeJog(x.jog)} ${fmtMin(x)}${x.contra ? " (contra)" : ""}`);
     return `<div class="cartao lembranca" data-jogo="${g.id}">
       <div class="foto-grande ${g.fotos.length ? "" : "sem"}" ${g.fotos.length ? `data-foto="${g.fotos[0].id}" data-lista="${fotosIds}"` : ""}>${g.fotos.length ? imgDrive(g.fotos[0].drive, 1000) : ""}</div>
       <div class="texto">
