@@ -410,6 +410,7 @@ function ini(p) {
 }
 
 function badge(g, R = F.ref) {
+  if (R == null) return '<span class="res oculto"></span>';
   const x = resultado(g, R);
   return `<span class="res ${x || "N"}" title="${x ? { V: "Vitória", E: "Empate", D: "Derrota" }[x] + " do " + esc(nt(R)) : "Sem o time de referência"}">${x || "·"}</span>`;
 }
@@ -825,9 +826,9 @@ function renderJogos() {
   $("#conteudo").innerHTML = `
     <div class="cabeca">
       <div><h1>Jogos</h1><p>${tituloQuem()}</p></div>
-      <div class="ordenar">${resumoTexto(r)} <button class="btn" data-ordem>${estado.ordem === "desc" ? "Mais recentes primeiro ↓" : "Mais antigos primeiro ↑"}</button></div>
+      <div class="ordenar">${modoTotal() ? `<span><b>${r.j}</b> jogo${r.j === 1 ? "" : "s"}</span>` : resumoTexto(r)} <button class="btn" data-ordem>${estado.ordem === "desc" ? "Mais recentes primeiro ↓" : "Mais antigos primeiro ↑"}</button></div>
     </div>
-    ${lista.length ? `<div class="lista-jogos">${ord.map(g => linhaJogo(g)).join("")}</div>` : `<div class="vazio">Nenhum jogo com esses filtros.</div>`}`;
+    ${lista.length ? `<div class="lista-jogos">${ord.map(g => linhaJogo(g, modoTotal() ? null : F.ref)).join("")}</div>` : `<div class="vazio">Nenhum jogo com esses filtros.</div>`}`;
 }
 
 function tituloQuem() {
@@ -1324,7 +1325,7 @@ function renderEstadios() {
     const fam = quem.map(p => [p, js.filter(g => g.pres.has(p.id)).length]).filter(x => x[1]);
     return `<div class="cartao estadio-card" ${aplicarAttr({ estadio: e.id })}>
         <div class="estadio-topo"><div><span class="pos-badge">${ps[i]}º</span><h3>${esc(e.curto)}</h3><div class="meta">${e.apelido && e.apelido !== e.nome ? esc(e.nome) + "<br>" : ""}${esc(cidadeTxt(e.cidade))}</div></div><div class="num">${js.length}</div></div>
-        ${o.n ? `<div class="vedd"><span class="v">${o.V}V</span><span class="e">${o.E}E</span><span class="d">${o.D}D</span><span style="color:var(--suave);font-weight:500">${pct(o.aprov)} do ${esc(nt(F.ref))}</span></div>` : ""}
+        ${o.n && !modoTotal() ? `<div class="vedd"><span class="v">${o.V}V</span><span class="e">${o.E}E</span><span class="d">${o.D}D</span><span style="color:var(--suave);font-weight:500">${pct(o.aprov)} do ${esc(nt(F.ref))}</span></div>` : ""}
         <div class="meta">1ª vez: ${dataJogo(js[0])}${js.length > 1 ? ` · última: ${dataJogo(js.at(-1))}` : ""}</div>
         <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default;padding:2px 8px 2px 3px;font-size:12px">${ini(p.id)} ${n}</span>`).join("")}</div>
       </div>`;

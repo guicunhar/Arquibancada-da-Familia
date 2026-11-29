@@ -395,3 +395,5 @@ table.tab th.ord.asc::after { content: " ↑"; }
 
 table.tab.compacta th, table.tab.compacta td { padding: 7px 5px; }
 table.tab.compacta td:nth-child(2) { min-width: 0; }
+
+.res.oculto { visibility: hidden; }
