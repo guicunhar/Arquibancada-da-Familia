@@ -857,7 +857,7 @@ const rotJog = id => `${S.jogadores.get(id)?.hist ? '<span class="estrela">★</
 const attrJog = id => `data-jogador="${id}"`;
 
 function modoTotal() {
-  return F.estModo === "total";
+  return F.estModo === "total" || F.escopo === "outros";
 }
 function listaEstat() {
   const base = filtrados();
@@ -883,7 +883,7 @@ function renderEstat() {
         </div>
         ${outro ? `<select id="sel-ref"><option value="">escolha o time</option>${times.filter(t => t.id !== FLU).map(t => `<option value="${t.id}" ${R === t.id ? "selected" : ""}>${esc(t.nome)} (${t.n})</option>`).join("")}</select>` : ""}
       </div></div>
-    <p class="meta" style="margin:-6px 0 18px">${total ? "Todos os jogos filtrados juntos, sem separar os lados." : outro && R === FLU ? "" : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
+    <p class="meta" style="margin:-6px 0 18px">${F.escopo === "outros" ? `Com o filtro “Sem o ${esc(nt(F.ref))}”, as estatísticas mostram os totais desses jogos, sem separar os lados.` : total ? "Todos os jogos filtrados juntos, sem separar os lados." : outro && R === FLU ? "" : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
   if (outro && R === FLU) {
     $("#conteudo").innerHTML = topo + `<div class="vazio"><span class="grande">👆</span>Escolha o time para ver as estatísticas dos jogos dele.</div>`;
     return;
@@ -1497,7 +1497,7 @@ function renderHall() {
             <div class="img" data-jogador="${id}" style="cursor:pointer">${j.foto ? `<img src="${esc(j.foto)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="falhaImg(this)">` : "⭐"}</div>
             <div><h3 class="nome-jog" data-jogador="${id}"><span class="pos">${psH[iH]}º</span> ${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele</p>
             ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
-            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(js).join(", ") || "ninguém mais")}</p>` : ""}
+            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(JOGOS.filter(g => [...g.emCampo].includes(id))).join(", ") || "ninguém mais")}</p>` : ""}
             <details><summary>Jogos</summary><ul>${js.map(g => `<li data-jogo="${g.id}">${dataJogo(g)} — ${placarCurto(g)}</li>`).join("")}</ul></details></div></div>`;
   }).join("") : `<div class="vazio">${esc(cap(quem))} ainda não viu nenhum jogador histórico em campo.</div>`}</div></div>
     </div>`;
