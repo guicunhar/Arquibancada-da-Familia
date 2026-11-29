@@ -1,0 +1,7 @@
+credentials.json
+token.json
+app_debug/credentials.json
+app_debug/token.json
+__pycache__/
+*.pyc
+*.db

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquibancada da Família</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏟️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="listras"><span></span><span></span><span></span></div>
+  <div class="topo-conteudo">
+    <a class="marca" href="#aba=lembrancas">
+      <span class="marca-escudo">🏟️</span>
+      <span><b>Arquibancada</b><span class="resto"> da Família</span></span>
+    </a>
+    <nav id="abas">
+      <a data-aba="lembrancas" href="#aba=lembrancas">Lembranças</a>
+      <a data-aba="jogos" href="#aba=jogos">Jogos</a>
+      <a data-aba="estatisticas" href="#aba=estatisticas">Estatísticas</a>
+      <a data-aba="estadios" href="#aba=estadios">Estádios</a>
+      <a data-aba="jogadores" href="#aba=jogadores">Jogadores</a>
+      <a data-aba="galeria" href="#aba=galeria">Galeria</a>
+      <a data-aba="hall" href="#aba=hall">Hall da Fama</a>
+    </nav>
+  </div>
+</header>
+
+<div id="barra-filtros" class="barra-filtros" hidden></div>
+
+<main id="conteudo">
+  <div class="carregando"><div class="bola">⚽</div><p>Abrindo os portões…</p></div>
+</main>
+
+<aside id="gaveta" class="gaveta" aria-hidden="true">
+  <div class="gaveta-topo">
+    <h2>Filtros</h2>
+    <button class="btn-fechar" data-fechar-gaveta aria-label="Fechar">×</button>
+  </div>
+  <div id="gaveta-corpo" class="gaveta-corpo"></div>
+  <div class="gaveta-rodape">
+    <button class="btn" id="limpar-gaveta">Limpar tudo</button>
+    <button class="btn btn-primario" data-fechar-gaveta>Ver resultado</button>
+  </div>
+</aside>
+<div id="veu" class="veu" data-fechar-gaveta></div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-caixa">
+    <button class="btn-fechar modal-x" data-fechar-modal aria-label="Fechar">×</button>
+    <div id="modal-corpo"></div>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden>
+  <button class="lb-x" data-fechar-lb aria-label="Fechar">×</button>
+  <button class="lb-seta lb-ant" aria-label="Anterior">‹</button>
+  <figure>
+    <img id="lb-img" alt="">
+    <figcaption id="lb-legenda"></figcaption>
+  </figure>
+  <button class="lb-seta lb-prox" aria-label="Próxima">›</button>
+</div>
+
+<footer class="rodape" id="rodape"></footer>
+
+<script src="app.js"></script>
+</body>
+</html>
