@@ -1305,9 +1305,31 @@ function abrirJogador(id) {
       </div>
     </div>
     <div class="modal-corpo">
-      ${golsPro.length ? `<div><h3>Minutos dos gols</h3><div class="barras">${faixas.map((f, i) => barraL(f[1] > 120 ? "90+ / prorrogação" : `${f[0] === 1 ? 0 : f[0]}' a ${f[1]}'`, porF[i], maxF, "", "bvd")).join("")}</div>
-        <div class="lista-jogos" style="margin-top:12px">${golsPro.map(({ g, x }) => `<div class="meta nome-jog" data-jogo="${g.id}"><span class="minuto">${x.min ?? "?"}'</span> · ${dataJogo(g)} · ${placarCurto(g)}</div>`).join("")}</div></div>` : ""}
-      <div><h3>Jogos que a família viu</h3><div class="lista-jogos">${[...js].reverse().map(linhaJogo).join("")}</div></div>
+      ${golsPro.length ? (() => {
+    const porJogo = new Map();
+    for (const o of golsPro) {
+      if (!porJogo.has(o.g.id)) porJogo.set(o.g.id, { g: o.g, mins: [] });
+      porJogo.get(o.g.id).mins.push(o.x.min);
+    }
+    const linhas = [...porJogo.values()].reverse();
+    const buckets = [];
+    for (let a = 1; a <= 90; a += 5) buckets.push([a, a + 4]);
+    buckets.push([91, 200]);
+    const cb = buckets.map(([a, b]) => ({ lb: b > 120 ? "90+" : `${a - 1}–${b}`, n: golsPro.filter(o => o.x.min >= a && o.x.min <= b).length }));
+    const mb = Math.max(1, ...cb.map(c => c.n));
+    const semMin = golsPro.filter(o => o.x.min == null).length;
+    return `<div><h3>Minutos dos gols</h3>
+      <div class="grade g2" style="align-items:start">
+        <div class="barras">${faixas.map((f, i) => barraL(f[1] > 120 ? "90+ / prorrogação" : `${f[0] === 1 ? 0 : f[0]}' a ${f[1]}'`, porF[i], maxF, "", "bvd")).join("")}${semMin ? `<div class="meta">${semMin} gol(s) sem minuto registrado</div>` : ""}</div>
+        <div class="colunas densas" style="height:170px">${cb.map(c => `<div class="coluna" title="${c.lb}': ${c.n} gol(s)"><div class="barra-area"><span class="n">${c.n || ""}</span><div class="pilha" style="height:${(c.n / mb) * 100}%">${c.n ? `<span style="flex:1;background:var(--verde)"></span>` : ""}</div></div><span class="lb">${c.lb}</span></div>`).join("")}</div>
+      </div></div>
+      <div><h3>Gols jogo a jogo <small class="meta" style="font-family:var(--texto);text-transform:none;font-weight:500">${golsPro.length} gols em ${linhas.length} jogos</small></h3>
+        <div class="rolagem-lista" style="max-height:340px"><table class="tab">
+          <tr><th>Data</th><th></th><th>Jogo</th><th>Minutos</th></tr>
+          ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g)}</td><td>${placarCurto(g)}</td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m == null ? "sem minuto" : m + "'"}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
+        </table></div></div>`;
+  })() : ""}
+      <div><h3>Jogos que a família viu <small class="meta" style="font-family:var(--texto);text-transform:none;font-weight:500">${js.length}</small></h3><div class="lista-jogos rolagem-lista" style="max-height:480px">${[...js].reverse().map(linhaJogo).join("")}</div></div>
     </div>`;
   $("#modal-corpo").scrollTop = 0;
   mostrarModal("jogador");

@@ -351,3 +351,6 @@ td.pos { font-size: 13px; }
 @media (max-width: 640px) {
   .barra-l.com-pos { grid-template-columns: 30px minmax(70px, 40%) 1fr 40px; }
 }
+
+.mins { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.min-chip { background: var(--verde-cl); color: var(--verde); font-weight: 700; font-size: 13px; border-radius: 6px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
