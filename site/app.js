@@ -312,6 +312,7 @@ function lerHash() {
   if (f) {
     try { Object.assign(F, JSON.parse(f)); } catch (e) { }
   }
+  F.ref = F.escopo === "time" && F.time != null ? F.time : FLU;
   renderTudo();
   const j = +p.get("jogo");
   if (j && JOGO.has(j)) abrirJogo(j, false);
@@ -434,8 +435,8 @@ function renderBarra() {
       <span class="rotulo-mini">Jogos</span>
       <div class="segmentado">
         <button data-escopo="todos" class="${F.escopo === "todos" ? "on" : ""}">Todos</button>
-        <button data-escopo="ref" class="${F.escopo === "ref" ? "on" : ""}">${refN}</button>
-        <button data-escopo="outros" class="${F.escopo === "outros" ? "on" : ""}">Sem o ${refN}</button>
+        <button data-escopo="ref" class="${F.escopo === "ref" ? "on" : ""}">${esc(nt(FLU))}</button>
+        <button data-escopo="outros" class="${F.escopo === "outros" ? "on" : ""}">Sem o ${esc(nt(FLU))}</button>
         <button data-escopo="time" class="${F.escopo === "time" ? "on" : ""}">Um time…</button>
       </div>
       ${F.escopo === "time" ? `<select id="sel-time"><option value="">escolha o time</option>${times.map(t => `<option value="${t.id}" ${F.time === t.id ? "selected" : ""}>${esc(t.nome)} (${t.n})</option>`).join("")}</select>` : ""}
@@ -458,7 +459,6 @@ function chipsAtivos() {
   const P = filtrosPadrao();
   const L = [];
   const add = (txt, chaves) => L.push([txt, chaves]);
-  if (F.ref !== P.ref) add(`Ponto de vista: <b>${esc(nt(F.ref))}</b>`, ["ref"]);
   if (F.camps.length) add(`Campeonato: <b>${F.camps.map(c => esc(S.camps.get(c))).join(", ")}</b>`, ["camps"]);
   if (F.mm) add(F.mm === "sim" ? "<b>Só mata-mata</b>" : "<b>Sem mata-mata</b>", ["mm"]);
   if (F.fase) add(`Fase: <b>${esc(F.fase)}</b>`, ["fase"]);
@@ -534,10 +534,6 @@ function montarGaveta() {
   const anos = JOGOS.map(g => g.ano);
   const refN = esc(nt(F.ref));
   $("#gaveta-corpo").innerHTML = `
-    <div class="grupo-f">
-      <h4>Ponto de vista <small>— para vitória, empate, derrota e gols pró/contra</small></h4>
-      <div class="campo"><select data-f="ref" data-tipo="num">${times.map(([v, t]) => `<option value="${v}" ${F.ref === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
-    </div>
     <div class="grupo-f">
       <h4>Resultado <small>(do ${refN})</small></h4>
       ${marcas("res", [["V", "Vitória"], ["E", "Empate"], ["D", "Derrota"]])}
@@ -643,7 +639,7 @@ function ligarEventos() {
       return;
     }
     const esco = t.closest("[data-escopo]");
-    if (esco) { F.escopo = esco.dataset.escopo; if (F.escopo !== "time") F.time = null; aplicar(); return; }
+    if (esco) { F.escopo = esco.dataset.escopo; if (F.escopo !== "time") { F.time = null; F.ref = FLU; } aplicar(); return; }
     const tirar = t.closest("[data-tirar]");
     if (tirar) {
       const P = filtrosPadrao();
@@ -716,7 +712,7 @@ function ligarEventos() {
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.id === "sel-modo") { F.modo = t.value; aplicar(); return; }
-    if (t.id === "sel-time") { F.time = t.value ? +t.value : null; aplicar(); return; }
+    if (t.id === "sel-time") { F.time = t.value ? +t.value : null; F.ref = F.time ?? FLU; aplicar(); return; }
     if (t.id === "sel-ref") { F.ref = t.value ? +t.value : FLU; aplicar(); return; }
     if (t.id === "sel-dim") { estado.dim = t.value; estado.expOrd = { col: null, asc: false }; renderExplorador(); return; }
     if (t.id === "gal-jogo") { estado.galJogo = t.value; renderAba(); return; }
@@ -857,37 +853,25 @@ const rotJog = id => `${S.jogadores.get(id)?.hist ? '<span class="estrela">★</
 const attrJog = id => `data-jogador="${id}"`;
 
 function modoTotal() {
-  return F.estModo === "total" || F.escopo === "outros";
+  return F.escopo === "todos" || F.escopo === "outros" || (F.escopo === "time" && F.time == null);
 }
 function listaEstat() {
   const base = filtrados();
   return modoTotal() ? base : base.filter(g => rel(g));
 }
 function patchEst(p) {
-  return modoTotal() || p.escopo ? p : { ...p, escopo: "ref" };
+  return p;
 }
 
 function renderEstat() {
   const total = modoTotal();
   const R = F.ref;
   const refN = esc(nt(R));
-  const outro = !total && (estado.outroTime || R !== FLU);
-  const times = timesComJogos();
   const topo = `
-    <div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div>
-      <div class="linha-filtro">
-        <div class="segmentado">
-          <button data-estmodo="flu" class="${!total && !outro ? "on" : ""}">Jogos do ${esc(nt(FLU))}</button>
-          <button data-estmodo="outro" class="${outro ? "on" : ""}">Jogos de outro time</button>
-          <button data-estmodo="total" class="${total ? "on" : ""}">Totais</button>
-        </div>
-        ${outro ? `<select id="sel-ref"><option value="">escolha o time</option>${times.filter(t => t.id !== FLU).map(t => `<option value="${t.id}" ${R === t.id ? "selected" : ""}>${esc(t.nome)} (${t.n})</option>`).join("")}</select>` : ""}
-      </div></div>
-    <p class="meta" style="margin:-6px 0 18px">${F.escopo === "outros" ? `Com o filtro “Sem o ${esc(nt(F.ref))}”, as estatísticas mostram os totais desses jogos, sem separar os lados.` : total ? "Todos os jogos filtrados juntos, sem separar os lados." : outro && R === FLU ? "" : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
-  if (outro && R === FLU) {
-    $("#conteudo").innerHTML = topo + `<div class="vazio"><span class="grande">👆</span>Escolha o time para ver as estatísticas dos jogos dele.</div>`;
-    return;
-  }
+    <div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div></div>
+    <p class="meta" style="margin:-6px 0 18px">${total
+      ? `${F.escopo === "outros" ? `Jogos sem o ${esc(nt(FLU))}` : "Todos os jogos"} juntos, sem separar os lados. Para separar ${esc(nt(FLU))} e adversários, escolha <b>${esc(nt(FLU))}</b> ou <b>Um time…</b> na barra acima.`
+      : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
   const lista = listaEstat();
   if (!lista.length) {
     $("#conteudo").innerHTML = topo + `<div class="vazio"><span class="grande">🔍</span>Nenhum jogo com esses filtros.</div>`;
