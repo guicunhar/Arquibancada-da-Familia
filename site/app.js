@@ -23,7 +23,7 @@ let FLU = null;
 let FAMILIA = [];
 let GERADO = "";
 let F = null;
-const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "" };
+const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "", outroTime: false };
 let rotuloParaJogador = new Map();
 let lbLista = [];
 let lbIdx = 0;
@@ -37,7 +37,7 @@ function filtrosPadrao() {
     res: [], gpMin: null, gpMax: null, gcMin: null, gcMax: null, sdMin: null, sdMax: null, tgMin: null, tgMax: null,
     golLado: "qualquer", minDe: null, minAte: null, decisivo: false, virada: false, saiuAtras: false, sofreuVirada: false,
     jogador: null, artilheiro: null, tecnico: null, arbitro: null,
-    historico: false, comFotos: false, pubMin: null, texto: ""
+    historico: false, comFotos: false, pubMin: null, texto: "", estModo: "time"
   };
 }
 
@@ -693,6 +693,15 @@ function ligarEventos() {
     }
     const dimLinha = t.closest("[data-dimk]");
     if (dimLinha) { aplicarDim(estado.dim, JSON.parse(dimLinha.dataset.dimk)); return; }
+    const em = t.closest("[data-estmodo]");
+    if (em) {
+      const v = em.dataset.estmodo;
+      if (v === "total") { F.estModo = "total"; estado.outroTime = false; }
+      if (v === "flu") { F.estModo = "time"; F.ref = FLU; estado.outroTime = false; }
+      if (v === "outro") { F.estModo = "time"; estado.outroTime = true; }
+      aplicar();
+      return;
+    }
     const lado = t.closest("[data-lado]");
     if (lado) { estado.lado = lado.dataset.lado; renderAba(); return; }
     const gp = t.closest("[data-galpessoa]");
@@ -708,6 +717,7 @@ function ligarEventos() {
     const t = e.target;
     if (t.id === "sel-modo") { F.modo = t.value; aplicar(); return; }
     if (t.id === "sel-time") { F.time = t.value ? +t.value : null; aplicar(); return; }
+    if (t.id === "sel-ref") { F.ref = t.value ? +t.value : FLU; aplicar(); return; }
     if (t.id === "sel-dim") { estado.dim = t.value; estado.expOrd = { col: null, asc: false }; renderExplorador(); return; }
     if (t.id === "gal-jogo") { estado.galJogo = t.value; renderAba(); return; }
     if (t.id === "gal-ano") { estado.galAno = t.value; renderAba(); return; }
@@ -783,37 +793,119 @@ function resumoTexto(r) {
   return `<span><b>${r.j}</b> jogo${r.j === 1 ? "" : "s"}${r.n ? ` · <span class="vedd"><span class="v">${r.V}V</span><span class="e">${r.E}E</span><span class="d">${r.D}D</span></span> · ${pct(r.aprov)}` : ""}</span>`;
 }
 
-function barraL(nome, valor, max, extra = "", cls = "bg", attrs = "") {
+function barraL(nome, valor, max, extra = "", cls = "bg", attrs = "", pos = null) {
   const w = max ? (valor / max) * 100 : 0;
-  return `<div class="barra-l"><span class="nm ${attrs ? "clic" : ""}" ${attrs} title="${esc(nome.replace(/<[^>]+>/g, ""))}">${nome}</span><div class="trilho"><span class="${cls}" style="width:${w}%"></span></div><span class="vl">${valor}${extra}</span></div>`;
+  return `<div class="barra-l ${pos != null ? "com-pos" : ""}">${pos != null ? `<span class="pos">${pos}º</span>` : ""}<span class="nm ${attrs ? "clic" : ""}" ${attrs} title="${esc(nome.replace(/<[^>]+>/g, ""))}">${nome}</span><div class="trilho"><span class="${cls}" style="width:${w}%"></span></div><span class="vl">${valor}${extra}</span></div>`;
 }
-function barraVED(nome, o, max, attrs = "") {
+function barraVED(nome, o, max, attrs = "", pos = null) {
   const t = o.V + o.E + o.D;
   const f = x => max ? (x / max) * 100 : 0;
-  return `<div class="barra-l"><span class="nm ${attrs ? "clic" : ""}" ${attrs}>${nome}</span><div class="trilho"><span class="bv" style="width:${f(o.V)}%"></span><span class="be" style="width:${f(o.E)}%"></span><span class="bd" style="width:${f(o.D)}%"></span>${o.outros ? `<span style="width:${f(o.outros)}%;background:#cfc7ba"></span>` : ""}</div><span class="vl">${t + (o.outros || 0)}</span></div>`;
+  return `<div class="barra-l ${pos != null ? "com-pos" : ""}">${pos != null ? `<span class="pos">${pos}º</span>` : ""}<span class="nm ${attrs ? "clic" : ""}" ${attrs} title="${esc(nome.replace(/<[^>]+>/g, ""))}">${nome}</span><div class="trilho"><span class="bv" style="width:${f(o.V)}%"></span><span class="be" style="width:${f(o.E)}%"></span><span class="bd" style="width:${f(o.D)}%"></span>${o.outros ? `<span style="width:${f(o.outros)}%;background:#cfc7ba"></span>` : ""}</div><span class="vl">${t + (o.outros || 0)}</span></div>`;
 }
 function aplicarAttr(patch, aba = "jogos", manter = true) {
   return `data-aplicar='${esc(JSON.stringify(patch))}' data-aba="${aba}" ${manter ? 'data-manter="1"' : ""}`;
 }
 
+function posicoes(vals) {
+  const p = [];
+  vals.forEach((v, i) => p.push(i > 0 && v === vals[i - 1] ? p[i - 1] : i + 1));
+  return p;
+}
+function contar(itens, fn) {
+  const m = new Map();
+  for (const o of itens) {
+    for (const k of [].concat(fn(o))) {
+      if (k == null) continue;
+      m.set(k, (m.get(k) || 0) + 1);
+    }
+  }
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+function agrupar(lista, fn) {
+  const m = new Map();
+  for (const g of lista) {
+    for (const k of [].concat(fn(g))) {
+      if (k == null) continue;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(g);
+    }
+  }
+  return [...m];
+}
+function listaRank(itens, rotulo, attrs, cls = "bg", vazio = "Nada aqui.") {
+  if (!itens.length) return `<div class="vazio">${vazio}</div>`;
+  const ps = posicoes(itens.map(x => x[1]));
+  return `<div class="barras rolagem-lista">${itens.map(([k, n], i) => barraL(rotulo(k), n, itens[0][1], "", cls, attrs ? attrs(k) : "", ps[i])).join("")}</div>`;
+}
+function listaVED(grupos, rotulo, attrs, total, vazio = "Nada aqui.") {
+  if (!grupos.length) return `<div class="vazio">${vazio}</div>`;
+  const dados = grupos.map(([k, js]) => [k, resumoVED(js)]).sort((a, b) => b[1].t - a[1].t);
+  const ps = posicoes(dados.map(d => d[1].t));
+  const max = dados[0][1].t;
+  return `<div class="barras rolagem-lista">${dados.map(([k, o], i) => total
+    ? barraL(rotulo(k), o.t, max, "", "bg", attrs ? attrs(k) : "", ps[i])
+    : barraVED(rotulo(k), o, max, attrs ? attrs(k) : "", ps[i])).join("")}</div>`;
+}
+function resumoVED(js) {
+  const o = { V: 0, E: 0, D: 0, outros: 0 };
+  for (const g of js) o[resultado(g) || "outros"]++;
+  o.t = o.V + o.E + o.D + o.outros;
+  return o;
+}
+const bloco = (titulo, html) => `<div><h2 class="h2b">${titulo}</h2><div class="cartao pad">${html}</div></div>`;
+const rotJog = id => `${S.jogadores.get(id)?.hist ? '<span class="estrela">★</span> ' : ""}${esc(nomeJog(id))}`;
+const attrJog = id => `data-jogador="${id}"`;
+
+function modoTotal() {
+  return F.estModo === "total";
+}
+function listaEstat() {
+  const base = filtrados();
+  return modoTotal() ? base : base.filter(g => rel(g));
+}
+function patchEst(p) {
+  return modoTotal() || p.escopo ? p : { ...p, escopo: "ref" };
+}
+
 function renderEstat() {
-  const lista = filtrados();
-  const r = resumo(lista);
+  const total = modoTotal();
   const R = F.ref;
   const refN = esc(nt(R));
-  if (!lista.length) {
-    $("#conteudo").innerHTML = `<div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div></div><div class="vazio"><span class="grande">🔍</span>Nenhum jogo com esses filtros.</div>`;
+  const outro = !total && (estado.outroTime || R !== FLU);
+  const times = timesComJogos();
+  const topo = `
+    <div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div>
+      <div class="linha-filtro">
+        <div class="segmentado">
+          <button data-estmodo="flu" class="${!total && !outro ? "on" : ""}">Jogos do ${esc(nt(FLU))}</button>
+          <button data-estmodo="outro" class="${outro ? "on" : ""}">Jogos de outro time</button>
+          <button data-estmodo="total" class="${total ? "on" : ""}">Totais</button>
+        </div>
+        ${outro ? `<select id="sel-ref"><option value="">escolha o time</option>${times.filter(t => t.id !== FLU).map(t => `<option value="${t.id}" ${R === t.id ? "selected" : ""}>${esc(t.nome)} (${t.n})</option>`).join("")}</select>` : ""}
+      </div></div>
+    <p class="meta" style="margin:-6px 0 18px">${total ? "Todos os jogos filtrados juntos, sem separar os lados." : outro && R === FLU ? "" : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
+  if (outro && R === FLU) {
+    $("#conteudo").innerHTML = topo + `<div class="vazio"><span class="grande">👆</span>Escolha o time para ver as estatísticas dos jogos dele.</div>`;
     return;
   }
+  const lista = listaEstat();
+  if (!lista.length) {
+    $("#conteudo").innerHTML = topo + `<div class="vazio"><span class="grande">🔍</span>Nenhum jogo com esses filtros.</div>`;
+    return;
+  }
+  const r = resumo(lista);
   const ests = new Set(lista.map(g => g.est?.id).filter(Boolean));
+  const timesVistos = new Set(lista.flatMap(g => [g.m, g.v]));
   const advs = new Set(lista.map(g => rel(g)?.adv).filter(x => x != null));
   const pubs = lista.map(g => g.pub).filter(x => x);
+  const somaPub = pubs.reduce((a, b) => a + b, 0);
   const nFotos = lista.reduce((s, g) => s + g.fotos.length, 0);
+  const totalGols = lista.reduce((s, g) => s + (g.gm ?? 0) + (g.gv ?? 0), 0);
+  const dec = x => x.toFixed(2).replace(".", ",");
 
   const gols = [];
-  for (const g of lista) for (const x of golsVisiveis(g)) gols.push({ g, x, pro: x.time === R, temRef: !!rel(g) });
+  for (const g of lista) for (const x of golsVisiveis(g)) gols.push({ g, x, pro: x.time === R });
   const golsMin = gols.filter(o => o.x.min != null);
-
   const faixas = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75], [76, 90], [91, 200]];
   const nomeFaixa = ([a, b]) => b > 120 ? "90+ / prorr." : `${a === 1 ? 0 : a}'–${b}'`;
   const buckets = [];
@@ -821,173 +913,182 @@ function renderEstat() {
   buckets.push([91, 200]);
   const contaB = buckets.map(([a, b]) => {
     const em = golsMin.filter(o => o.x.min >= a && o.x.min <= b);
-    return { lb: b > 120 ? "90+" : `${a - 1}–${b}`, pro: em.filter(o => o.temRef && o.pro).length, contra: em.filter(o => o.temRef && !o.pro).length, neutro: em.filter(o => !o.temRef).length };
+    return { lb: b > 120 ? "90+" : `${a - 1}–${b}`, t: em.length, pro: em.filter(o => o.pro).length, contra: em.filter(o => !o.pro).length };
   });
-  const maxB = Math.max(1, ...contaB.map(c => c.pro + c.contra + c.neutro));
+  const maxB = Math.max(1, ...contaB.map(c => c.t));
+  const graficoMin = `<div class="colunas densas">${contaB.map(c => {
+    const pilha = total
+      ? (c.t ? `<span style="flex:${c.t};background:var(--grena)"></span>` : "")
+      : `${c.pro ? `<span style="flex:${c.pro};background:var(--v)"></span>` : ""}${c.contra ? `<span style="flex:${c.contra};background:var(--d)"></span>` : ""}`;
+    return `<div class="coluna" title="${c.lb}': ${total ? c.t + " gols" : `${c.pro} do ${refN}, ${c.contra} contra`}"><div class="barra-area"><span class="n">${c.t || ""}</span><div class="pilha" style="height:${(c.t / maxB) * 100}%">${pilha}</div></div><span class="lb">${c.lb}</span></div>`;
+  }).join("")}</div>
+    <div class="legenda">${total ? "" : `<span><i style="background:var(--v)"></i>Gols do ${refN}</span><span><i style="background:var(--d)"></i>Gols contra o ${refN}</span>`}${golsMin.length < gols.length ? `<span>${gols.length - golsMin.length} gol(s) sem minuto registrado</span>` : ""}</div>
+    <div class="rolagem" style="margin-top:14px"><table class="tab"><tr><th>Faixa</th>${faixas.map(f => `<th class="num">${nomeFaixa(f)}</th>`).join("")}</tr>
+    ${total
+      ? `<tr><td>Gols</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>`
+      : `<tr><td>Do ${refN}</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>
+         <tr><td>Contra</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => !o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>`}</table></div>`;
 
-  const placares = new Map();
-  for (const g of lista) {
-    const x = rel(g);
-    if (!x || x.pro == null) continue;
-    const k = `${x.pro} × ${x.contra}`;
-    if (!placares.has(k)) placares.set(k, { n: 0, res: resultado(g), pro: x.pro, contra: x.contra });
-    placares.get(k).n++;
-  }
-  const topPlac = [...placares].sort((a, b) => b[1].n - a[1].n).slice(0, 10);
-  const maxPlac = topPlac[0]?.[1].n || 1;
+  const semContra = gols.filter(o => !o.x.contra && o.x.jog);
+  const escalados = [];
+  for (const g of lista) for (const [t, ids] of g.escal) for (const id of ids) escalados.push({ t, id });
+  const tecnicos = [];
+  for (const g of lista) for (const [t, id] of g.tecs) tecnicos.push({ t, id });
+  const ordJ = arr => arr.sort((a, b) => b[1] - a[1] || nomeJog(a[0]).localeCompare(nomeJog(b[0]), "pt-BR"));
 
-  const artPro = contarJog(gols.filter(o => o.temRef && o.pro && !o.x.contra && o.x.jog), o => o.x.jog);
-  const artAdv = contarJog(gols.filter(o => !(o.temRef && o.pro) && !o.x.contra && o.x.jog), o => o.x.jog);
+  const listasJog = total
+    ? `<div class="secao grade g2">
+        ${bloco("Artilheiros", listaRank(ordJ(contar(semContra, o => o.x.jog)), rotJog, attrJog, "bvd", "Nenhum gol aqui."))}
+        ${bloco("Quem mais jogou", listaRank(ordJ(contar(escalados, o => o.id)), rotJog, attrJog, "bg", "Sem escalações registradas."))}
+      </div>`
+    : `<div class="secao grade g2">
+        ${bloco(`Artilheiros do ${refN}`, listaRank(ordJ(contar(semContra.filter(o => o.pro), o => o.x.jog)), rotJog, attrJog, "bvd", `Sem gols do ${refN} aqui.`))}
+        ${bloco("Artilheiros adversários", listaRank(ordJ(contar(semContra.filter(o => !o.pro), o => o.x.jog)), rotJog, attrJog, "bd", "Nenhum gol adversário aqui."))}
+        ${bloco(`Quem mais jogou pelo ${refN}`, listaRank(ordJ(contar(escalados.filter(o => o.t === R), o => o.id)), rotJog, attrJog, "bg", "Sem escalações registradas."))}
+        ${bloco("Adversários que mais enfrentaram", listaRank(ordJ(contar(escalados.filter(o => o.t !== R), o => o.id)), rotJog, attrJog, "bg", "Sem escalações registradas."))}
+      </div>`;
 
   const porAno = new Map();
   for (const g of lista) {
     if (!porAno.has(g.ano)) porAno.set(g.ano, { V: 0, E: 0, D: 0, outros: 0 });
-    const x = resultado(g);
-    porAno.get(g.ano)[x || "outros"]++;
+    porAno.get(g.ano)[(total ? null : resultado(g)) || "outros"]++;
   }
   const anos = [];
   const a0 = Math.min(...porAno.keys()), a1 = Math.max(...porAno.keys());
   for (let a = a0; a <= a1; a++) anos.push([a, porAno.get(a) || { V: 0, E: 0, D: 0, outros: 0 }]);
   const maxAno = Math.max(1, ...anos.map(([, o]) => o.V + o.E + o.D + o.outros));
+  const graficoAnos = `<div class="colunas ${anos.length > 20 ? "densas" : ""}">${anos.map(([a, o]) => {
+    const t = o.V + o.E + o.D + o.outros;
+    const ap = o.V + o.E + o.D ? " · " + Math.round(((3 * o.V + o.E) / (3 * (o.V + o.E + o.D))) * 100) + "%" : "";
+    const cor = total ? "var(--grena)" : "#cfc7ba";
+    return `<div class="coluna" title="${a}: ${t} jogos${total ? "" : ` · ${o.V}V ${o.E}E ${o.D}D${ap}`}" ${t ? aplicarAttr(patchEst({ anoDe: a, anoAte: a })) : ""} style="cursor:${t ? "pointer" : "default"}"><div class="barra-area"><span class="n">${t || ""}</span><div class="pilha" style="height:${(t / maxAno) * 100}%">${o.V ? `<span style="flex:${o.V};background:var(--v)"></span>` : ""}${o.E ? `<span style="flex:${o.E};background:var(--e)"></span>` : ""}${o.D ? `<span style="flex:${o.D};background:var(--d)"></span>` : ""}${o.outros ? `<span style="flex:${o.outros};background:${cor}"></span>` : ""}</div></div><span class="lb">${a}</span></div>`;
+  }).join("")}</div>
+    <div class="legenda">${total ? "" : `<span><i style="background:var(--v)"></i>Vitórias</span><span><i style="background:var(--e)"></i>Empates</span><span><i style="background:var(--d)"></i>Derrotas</span>`}<span>Clique num ano para ver os jogos</span></div>`;
+
+  const placar = g => {
+    if (g.gm == null || g.gv == null) return null;
+    if (total) return `${Math.max(g.gm, g.gv)} × ${Math.min(g.gm, g.gv)}`;
+    const x = rel(g);
+    return `${x.pro} × ${x.contra}`;
+  };
+  const attrPlacar = total ? null : k => { const [a, b] = k.split(" × ").map(Number); return aplicarAttr(patchEst({ gpMin: a, gpMax: a, gcMin: b, gcMax: b })); };
+
+  const listasGrupo = `<div class="secao grade g3">
+      ${bloco("Placares", listaVED(agrupar(lista, placar), k => k, attrPlacar, total))}
+      ${bloco(total ? "Times mais vistos" : "Adversários", total
+        ? listaVED(agrupar(lista, g => [g.m, g.v]), k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k }), true)
+        : listaVED(agrupar(lista, g => rel(g).adv), k => esc(nt(k)), k => aplicarAttr(patchEst({ escopo: "time", time: k })), false))}
+      ${bloco("Estádios", listaVED(agrupar(lista, g => g.est?.id), k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), total))}
+      ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
+      ${bloco("Árbitros", listaVED(agrupar(lista, g => g.arb), k => esc(S.arbs.get(k)), k => aplicarAttr(patchEst({ arbitro: k })), total))}
+      ${bloco("Técnicos", listaRank(ordJ(contar(total ? tecnicos : tecnicos.filter(o => o.t === R), o => o.id)), rotJog, attrJog, "bg", "Sem técnicos registrados."))}
+      ${bloco("Dias da semana", listaVED(agrupar(lista, g => g.dow), k => cap(DIAS[k]), k => aplicarAttr(patchEst({ dows: [k] })), total))}
+      ${bloco("Meses", listaVED(agrupar(lista, g => g.mes), k => cap(MESES[k - 1]), k => aplicarAttr(patchEst({ meses: [k] })), total))}
+      ${bloco("Dias do mês", listaVED(agrupar(lista, g => g.dia), k => `Dia ${k}`, k => aplicarAttr(patchEst({ dias: [k] })), total))}
+    </div>`;
 
   const familia = FAMILIA.map(p => {
     const js = lista.filter(g => g.pres.has(p.id));
-    const o = resumo(js);
-    return { p, o, js, gp: o.gp };
+    return { p, js, o: resumo(js) };
   }).filter(x => x.js.length).sort((a, b) => b.js.length - a.js.length);
+  const psFam = posicoes(familia.map(x => x.js.length));
+  const tabelaFamilia = total
+    ? `<table class="tab"><tr><th class="num">#</th><th>Pessoa</th><th class="num">Jogos</th><th class="num">Gols vistos</th><th class="num">Estádios</th><th class="num">Times vistos</th></tr>
+      ${familia.map(({ p, js }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td>${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num">${js.reduce((s, g) => s + (g.gm ?? 0) + (g.gv ?? 0), 0)}</td><td class="num">${new Set(js.map(g => g.est?.id).filter(Boolean)).size}</td><td class="num">${new Set(js.flatMap(g => [g.m, g.v])).size}</td></tr>`).join("")}</table>`
+    : `<table class="tab"><tr><th class="num">#</th><th>Pessoa</th><th class="num">Jogos</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">Aprov.</th><th class="num">Gols pró</th><th class="num">Gols contra</th></tr>
+      ${familia.map(({ p, js, o }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td>${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num" style="color:var(--v)">${o.V}</td><td class="num" style="color:var(--e)">${o.E}</td><td class="num" style="color:var(--d)">${o.D}</td><td class="num"><b>${pct(o.aprov)}</b></td><td class="num">${o.gp}</td><td class="num">${o.gc}</td></tr>`).join("")}</table>`;
+  const familiaAprov = total ? "" : (() => {
+    const ord = familia.filter(x => x.o.n).sort((a, b) => b.o.aprov - a.o.aprov || b.js.length - a.js.length);
+    const ps = posicoes(ord.map(x => Math.round(x.o.aprov * 1000)));
+    return bloco(`Pé-quente: aproveitamento do ${refN} com cada um`, `<div class="barras rolagem-lista">${ord.map((x, i) => barraL(`${esc(x.p.nome)} <span class="meta">· ${x.o.n} jogos</span>`, Math.round(x.o.aprov * 100), 100, "%", "bvd", aplicarAttr({ pessoas: [x.p.id] }, "estatisticas"), ps[i])).join("")}</div>`);
+  })();
 
-  const dows = DIAS.map((d, i) => { const js = lista.filter(g => g.dow === i); return [d, resumoVED(js), i]; });
-  const maxDow = Math.max(1, ...dows.map(d => d[1].V + d[1].E + d[1].D + d[1].outros));
-  const camps = agrupaSimples(lista, g => g.campId).slice(0, 8);
-  const advTop = agrupaSimples(lista.filter(g => rel(g)), g => rel(g).adv).slice(0, 10);
+  const kpis = total
+    ? `<div class="kpi destaque"><div class="val">${r.j}</div><div class="nome">Jogos</div></div>
+       <div class="kpi"><div class="val">${totalGols}</div><div class="nome">Gols</div><div class="sub">${dec(totalGols / r.j)} por jogo</div></div>
+       <div class="kpi"><div class="val">${timesVistos.size}</div><div class="nome">Times vistos</div></div>
+       <div class="kpi"><div class="val">${ests.size}</div><div class="nome">Estádios</div></div>
+       <div class="kpi"><div class="val">${new Set(lista.map(g => g.campId)).size}</div><div class="nome">Campeonatos</div></div>
+       <div class="kpi"><div class="val">${lista.filter(g => g.mm).length}</div><div class="nome">Mata-matas</div></div>
+       <div class="kpi"><div class="val">${pubs.length ? milhar(Math.round(somaPub / pubs.length)) : "–"}</div><div class="nome">Público médio</div><div class="sub">${milhar(somaPub)} no total</div></div>
+       <div class="kpi"><div class="val">${nFotos}</div><div class="nome">Fotos</div></div>`
+    : `<div class="kpi destaque"><div class="val">${r.j}</div><div class="nome">Jogos</div></div>
+       <div class="kpi"><div class="val" style="color:var(--v)">${r.V}</div><div class="nome">Vitórias</div><div class="sub">${r.n ? pct(r.V / r.n) : "–"} dos jogos</div></div>
+       <div class="kpi"><div class="val" style="color:var(--e)">${r.E}</div><div class="nome">Empates</div></div>
+       <div class="kpi"><div class="val" style="color:var(--d)">${r.D}</div><div class="nome">Derrotas</div></div>
+       <div class="kpi"><div class="val">${pct(r.aprov)}</div><div class="nome">Aproveitamento</div><div class="sub">pontos ganhos / possíveis</div></div>
+       <div class="kpi"><div class="val">${r.gp}</div><div class="nome">Gols pró</div><div class="sub">${r.n ? dec(r.gp / r.n) : "–"} por jogo</div></div>
+       <div class="kpi"><div class="val">${r.gc}</div><div class="nome">Gols contra</div><div class="sub">${r.n ? dec(r.gc / r.n) : "–"} por jogo</div></div>
+       <div class="kpi"><div class="val">${r.gp - r.gc > 0 ? "+" : ""}${r.gp - r.gc}</div><div class="nome">Saldo</div></div>
+       <div class="kpi"><div class="val">${advs.size}</div><div class="nome">Adversários</div></div>
+       <div class="kpi"><div class="val">${ests.size}</div><div class="nome">Estádios</div></div>
+       <div class="kpi"><div class="val">${pubs.length ? milhar(Math.round(somaPub / pubs.length)) : "–"}</div><div class="nome">Público médio</div><div class="sub">${milhar(somaPub)} no total</div></div>
+       <div class="kpi"><div class="val">${nFotos}</div><div class="nome">Fotos</div></div>`;
 
-  $("#conteudo").innerHTML = `
-    <div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div><div class="ordenar">Vitória, empate e derrota do ponto de vista do <b>${refN}</b></div></div>
-    <div class="kpis">
-      <div class="kpi destaque"><div class="val">${r.j}</div><div class="nome">Jogos</div><div class="sub">${r.n} com o ${refN}</div></div>
-      <div class="kpi"><div class="val" style="color:var(--v)">${r.V}</div><div class="nome">Vitórias</div><div class="sub">${r.n ? pct(r.V / r.n) : "–"} dos jogos</div></div>
-      <div class="kpi"><div class="val" style="color:var(--e)">${r.E}</div><div class="nome">Empates</div></div>
-      <div class="kpi"><div class="val" style="color:var(--d)">${r.D}</div><div class="nome">Derrotas</div></div>
-      <div class="kpi"><div class="val">${pct(r.aprov)}</div><div class="nome">Aproveitamento</div><div class="sub">pontos ganhos / possíveis</div></div>
-      <div class="kpi"><div class="val">${r.gp}</div><div class="nome">Gols pró</div><div class="sub">${r.n ? (r.gp / r.n).toFixed(2).replace(".", ",") : "–"} por jogo</div></div>
-      <div class="kpi"><div class="val">${r.gc}</div><div class="nome">Gols contra</div><div class="sub">${r.n ? (r.gc / r.n).toFixed(2).replace(".", ",") : "–"} por jogo</div></div>
-      <div class="kpi"><div class="val">${r.gp - r.gc > 0 ? "+" : ""}${r.gp - r.gc}</div><div class="nome">Saldo</div></div>
-      <div class="kpi"><div class="val">${ests.size}</div><div class="nome">Estádios</div></div>
-      <div class="kpi"><div class="val">${advs.size}</div><div class="nome">Adversários</div></div>
-      <div class="kpi"><div class="val">${pubs.length ? milhar(Math.round(pubs.reduce((a, b) => a + b, 0) / pubs.length)) : "–"}</div><div class="nome">Público médio</div><div class="sub">${milhar(pubs.reduce((a, b) => a + b, 0))} no total</div></div>
-      <div class="kpi"><div class="val">${nFotos}</div><div class="nome">Fotos</div></div>
+  $("#conteudo").innerHTML = topo + `
+    <div class="kpis">${kpis}</div>
+    <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""} · faixas de 5 minutos</small></h2><div class="cartao pad">${graficoMin}</div></div>
+    ${listasJog}
+    <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
+    ${listasGrupo}
+    <div class="secao grade ${total ? "" : "g2"}">
+      ${bloco(total ? "A família na arquibancada" : `A família nos jogos do ${refN}`, `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>`)}
+      ${familiaAprov}
     </div>
-
-    <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""} · faixas de 5 minutos</small></h2>
-      <div class="cartao pad">
-        <div class="colunas densas">${contaB.map(c => {
-    const t = c.pro + c.contra + c.neutro;
-    const h = (t / maxB) * 100;
-    return `<div class="coluna" title="${c.lb}': ${c.pro} pró, ${c.contra} contra${c.neutro ? `, ${c.neutro} em outros jogos` : ""}"><span class="n">${t || ""}</span><div class="pilha" style="height:${h}%">${c.pro ? `<span style="flex:${c.pro};background:var(--v)"></span>` : ""}${c.contra ? `<span style="flex:${c.contra};background:var(--d)"></span>` : ""}${c.neutro ? `<span style="flex:${c.neutro};background:#b9ae9c"></span>` : ""}</div><span class="lb">${c.lb}</span></div>`;
-  }).join("")}</div>
-        <div class="legenda"><span><i style="background:var(--v)"></i>Gols do ${refN}</span><span><i style="background:var(--d)"></i>Gols contra o ${refN}</span><span><i style="background:#b9ae9c"></i>Jogos sem o ${refN}</span>${golsMin.length < gols.length ? `<span>${gols.length - golsMin.length} gol(s) sem minuto registrado</span>` : ""}</div>
-        <div class="rolagem" style="margin-top:14px"><table class="tab"><tr><th>Faixa</th>${faixas.map(f => `<th class="num">${nomeFaixa(f)}</th>`).join("")}</tr>
-          <tr><td>Do ${refN}</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.temRef && o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr>
-          <tr><td>Contra</td>${faixas.map(([a, b]) => `<td class="num">${golsMin.filter(o => o.temRef && !o.pro && o.x.min >= a && o.x.min <= b).length}</td>`).join("")}</tr></table></div>
-      </div>
-    </div>
-
-    <div class="secao grade g2">
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Artilheiros do ${refN}</h2><div class="cartao pad"><div class="barras">${artPro.length ? artPro.slice(0, 12).map(([id, n]) => barraL(esc(nomeJog(id)), n, artPro[0][1], "", "bvd", `data-jogador="${id}"`)).join("") : `<div class="vazio">Sem gols do ${refN} aqui.</div>`}</div></div></div>
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Artilheiros adversários</h2><div class="cartao pad"><div class="barras">${artAdv.length ? artAdv.slice(0, 12).map(([id, n]) => barraL(esc(nomeJog(id)), n, artAdv[0][1], "", "bg", `data-jogador="${id}"`)).join("") : `<div class="vazio">Nenhum gol aqui.</div>`}</div></div></div>
-    </div>
-
-    <div class="secao"><h2>Ao longo dos anos</h2>
-      <div class="cartao pad"><div class="colunas ${anos.length > 20 ? "densas" : ""}">${anos.map(([a, o]) => {
-    const t = o.V + o.E + o.D + o.outros;
-    const ap = o.V + o.E + o.D ? Math.round(((3 * o.V + o.E) / (3 * (o.V + o.E + o.D))) * 100) + "%" : "";
-    return `<div class="coluna" title="${a}: ${t} jogos · ${o.V}V ${o.E}E ${o.D}D ${ap ? "· " + ap : ""}" ${t ? aplicarAttr({ anoDe: a, anoAte: a }) : ""} style="cursor:${t ? "pointer" : "default"}"><span class="n">${t || ""}</span><div class="pilha" style="height:${(t / maxAno) * 100}%">${o.V ? `<span style="flex:${o.V};background:var(--v)"></span>` : ""}${o.E ? `<span style="flex:${o.E};background:var(--e)"></span>` : ""}${o.D ? `<span style="flex:${o.D};background:var(--d)"></span>` : ""}${o.outros ? `<span style="flex:${o.outros};background:#cfc7ba"></span>` : ""}</div><span class="lb">${anos.length > 20 ? a : a}</span></div>`;
-  }).join("")}</div>
-      <div class="legenda"><span><i style="background:var(--v)"></i>Vitórias</span><span><i style="background:var(--e)"></i>Empates</span><span><i style="background:var(--d)"></i>Derrotas</span><span><i style="background:#cfc7ba"></i>Outros jogos</span><span>Clique num ano para ver os jogos</span></div></div>
-    </div>
-
-    <div class="secao grade g3">
-      <div><h2 style="font-size:22px;text-transform:uppercase;margin-bottom:12px">Placares mais comuns</h2><div class="cartao pad"><div class="barras">${topPlac.length ? topPlac.map(([k, o]) => barraL(`<span class="res ${o.res}" style="width:20px;height:20px;font-size:11px;margin-right:6px">${o.res}</span>${k}`, o.n, maxPlac, "", { V: "bv", E: "be", D: "bd" }[o.res], aplicarAttr({ gpMin: o.pro, gpMax: o.pro, gcMin: o.contra, gcMax: o.contra }))).join("") : `<div class="vazio">–</div>`}</div></div></div>
-      <div><h2 style="font-size:22px;text-transform:uppercase;margin-bottom:12px">Dias da semana</h2><div class="cartao pad"><div class="barras">${dows.map(([d, o, i]) => barraVED(cap(d), o, maxDow, aplicarAttr({ dows: [i] }))).join("")}</div></div></div>
-      <div><h2 style="font-size:22px;text-transform:uppercase;margin-bottom:12px">Campeonatos</h2><div class="cartao pad"><div class="barras">${camps.map(([id, o]) => barraVED(esc(S.camps.get(id)), o, camps[0][1].t, aplicarAttr({ camps: [id] }))).join("")}</div></div></div>
-    </div>
-
-    <div class="secao grade g2">
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Adversários mais vistos</h2><div class="cartao pad"><div class="barras">${advTop.length ? advTop.map(([id, o]) => barraVED(esc(nt(id)), o, advTop[0][1].t, aplicarAttr({ escopo: "time", time: id }))).join("") : `<div class="vazio">–</div>`}</div></div></div>
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Pé-quente da família</h2><div class="cartao pad rolagem"><table class="tab">
-        <tr><th>Pessoa</th><th class="num">Jogos</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">Aprov.</th><th class="num">Gols vistos</th></tr>
-        ${familia.map(({ p, o, js }) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td>${ini(p.id)} ${esc(p.nome)}</td><td class="num">${js.length}</td><td class="num">${o.V}</td><td class="num">${o.E}</td><td class="num">${o.D}</td><td class="num"><b>${pct(o.aprov)}</b></td><td class="num">${o.gp}</td></tr>`).join("")}
-      </table></div></div>
-    </div>
-
-    <div class="secao"><h2>Curiosidades</h2>${curiosidades(lista)}</div>
-
+    <div class="secao"><h2>Curiosidades</h2>${curiosidades(lista, total)}</div>
     <div class="secao" id="explorador"></div>`;
   renderExplorador();
 }
 
-function resumoVED(js) {
-  const o = { V: 0, E: 0, D: 0, outros: 0 };
-  for (const g of js) o[resultado(g) || "outros"]++;
-  o.t = o.V + o.E + o.D + o.outros;
-  return o;
-}
-function agrupaSimples(lista, fn) {
-  const m = new Map();
-  for (const g of lista) {
-    const k = fn(g);
-    if (k == null) continue;
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push(g);
-  }
-  return [...m].map(([k, js]) => [k, resumoVED(js)]).sort((a, b) => b[1].t - a[1].t);
-}
-function contarJog(itens, fn) {
-  const m = new Map();
-  for (const o of itens) { const k = fn(o); m.set(k, (m.get(k) || 0) + 1); }
-  return [...m].sort((a, b) => b[1] - a[1] || nomeJog(a[0]).localeCompare(nomeJog(b[0])));
-}
-
-function curiosidades(lista) {
+function curiosidades(lista, total) {
   const R = F.ref;
   const refN = esc(nt(R));
-  const comRes = lista.filter(g => resultado(g));
   const itens = [];
+  const sub = txt => `<span class="meta" style="font-family:var(--texto);font-size:13px;font-weight:400;display:block">${txt}</span>`;
   const card = (titulo, g, txt) => itens.push(`<div class="cartao pad" ${g ? `data-jogo="${g.id}" style="cursor:pointer"` : ""}><div class="rotulo-mini">${titulo}</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${txt}</div>${g ? `<div class="meta">${placarCurto(g)} · ${dataJogo(g)}</div>` : ""}</div>`);
-  const sd = g => { const r = rel(g); return r.pro - r.contra; };
-  const vit = comRes.filter(g => resultado(g) === "V").sort((a, b) => sd(b) - sd(a) || rel(b).pro - rel(a).pro)[0];
-  if (vit) card("Maior vitória", vit, `${rel(vit).pro} × ${rel(vit).contra}`);
-  const der = comRes.filter(g => resultado(g) === "D").sort((a, b) => sd(a) - sd(b))[0];
-  if (der) card("Derrota mais dura", der, `${rel(der).pro} × ${rel(der).contra}`);
-  const mais = [...lista].sort((a, b) => ((b.gm ?? 0) + (b.gv ?? 0)) - ((a.gm ?? 0) + (a.gv ?? 0)))[0];
-  if (mais) card("Jogo com mais gols", mais, `${(mais.gm ?? 0) + (mais.gv ?? 0)} gols`);
+  const cardFiltro = (titulo, patch, txt) => itens.push(`<div class="cartao pad" ${aplicarAttr(patchEst(patch))} style="cursor:pointer"><div class="rotulo-mini">${titulo}</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${txt}</div><div class="meta">clique para ver</div></div>`);
+  const tg = g => (g.gm ?? 0) + (g.gv ?? 0);
+  if (total) {
+    const gol = [...lista].filter(g => g.gm != null).sort((a, b) => Math.abs(b.gm - b.gv) - Math.abs(a.gm - a.gv))[0];
+    if (gol) card("Maior goleada", gol, `${Math.max(gol.gm, gol.gv)} × ${Math.min(gol.gm, gol.gv)}`);
+    const emp = lista.filter(g => g.gm != null && g.gm === g.gv).length;
+    itens.push(`<div class="cartao pad"><div class="rotulo-mini">Empates</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${emp} de ${lista.length} jogos</div></div>`);
+    const zero = lista.filter(g => g.gm === 0 && g.gv === 0).length;
+    if (zero) cardFiltro("Jogos sem gols", { tgMin: 0, tgMax: 0 }, `${zero} jogo${zero === 1 ? "" : "s"}`);
+  } else {
+    const comRes = lista.filter(g => resultado(g));
+    const sd = g => { const x = rel(g); return x.pro - x.contra; };
+    const vit = comRes.filter(g => resultado(g) === "V").sort((a, b) => sd(b) - sd(a) || rel(b).pro - rel(a).pro)[0];
+    if (vit) card("Maior vitória", vit, `${rel(vit).pro} × ${rel(vit).contra}`);
+    const der = comRes.filter(g => resultado(g) === "D").sort((a, b) => sd(a) - sd(b))[0];
+    if (der) card("Derrota mais dura", der, `${rel(der).pro} × ${rel(der).contra}`);
+    const seq = cond => {
+      let best = 0, cur = 0, ini0 = null, bi = null, bf = null;
+      for (const g of comRes) {
+        if (cond(resultado(g))) { if (!cur) ini0 = g; cur++; if (cur > best) { best = cur; bi = ini0; bf = g; } } else cur = 0;
+      }
+      return { best, bi, bf };
+    };
+    for (const [titulo, cond] of [["Maior sequência invicta", x => x !== "D"], ["Mais vitórias seguidas", x => x === "V"], ["Maior jejum de vitórias", x => x !== "V"], ["Mais derrotas seguidas", x => x === "D"]]) {
+      const s = seq(cond);
+      if (s.best) card(titulo, null, `${s.best} jogo${s.best === 1 ? "" : "s"} ${sub(`${dataJogo(s.bi)} a ${dataJogo(s.bf)}`)}`);
+    }
+    const viradas = comRes.filter(g => analise(g)?.virada).length;
+    if (viradas) cardFiltro(`Viradas do ${refN}`, { virada: true }, `${viradas} jogo${viradas > 1 ? "s" : ""}`);
+    const sofreu = comRes.filter(g => analise(g)?.sofreuVirada).length;
+    if (sofreu) cardFiltro("Viradas sofridas", { sofreuVirada: true }, `${sofreu} jogo${sofreu > 1 ? "s" : ""}`);
+    const tardios = comRes.filter(g => { const a = analise(g); return a?.decisivo && a.decisivo.pro && a.decisivo.min >= 85 && resultado(g) === "V"; }).length;
+    if (tardios) cardFiltro("Vitórias com gol decisivo do 85' em diante", { decisivo: true, golLado: "pro", minDe: 85, res: ["V"] }, `${tardios} jogo${tardios > 1 ? "s" : ""}`);
+    const pens = lista.filter(g => g.mm?.decisao === "Pênaltis");
+    if (pens.length) cardFiltro("Disputas de pênaltis", { penaltis: true }, `${pens.filter(g => g.mm.classif === R).length} de ${pens.length} vencidas`);
+  }
+  const mais = [...lista].sort((a, b) => tg(b) - tg(a))[0];
+  if (mais) card("Jogo com mais gols", mais, `${tg(mais)} gols`);
   const pub = [...lista].filter(g => g.pub).sort((a, b) => b.pub - a.pub)[0];
   if (pub) card("Maior público", pub, milhar(pub.pub));
-  const seq = (cond) => {
-    let best = 0, cur = 0, ini = null, bestIni = null, bestFim = null;
-    for (const g of comRes) {
-      if (cond(resultado(g))) { if (!cur) ini = g; cur++; if (cur > best) { best = cur; bestIni = ini; bestFim = g; } } else cur = 0;
-    }
-    return { best, bestIni, bestFim };
-  };
-  const inv = seq(x => x !== "D");
-  if (inv.best) card("Maior sequência invicta", null, `${inv.best} jogos <span class="meta" style="font-family:var(--texto);font-size:13px;font-weight:400;display:block">${dataJogo(inv.bestIni)} a ${dataJogo(inv.bestFim)}</span>`);
-  const vs = seq(x => x === "V");
-  if (vs.best) card("Mais vitórias seguidas", null, `${vs.best} jogos <span class="meta" style="font-family:var(--texto);font-size:13px;font-weight:400;display:block">${dataJogo(vs.bestIni)} a ${dataJogo(vs.bestFim)}</span>`);
-  const jej = seq(x => x !== "V");
-  if (jej.best) card("Maior jejum de vitórias", null, `${jej.best} jogos <span class="meta" style="font-family:var(--texto);font-size:13px;font-weight:400;display:block">${dataJogo(jej.bestIni)} a ${dataJogo(jej.bestFim)}</span>`);
-  const viradas = comRes.filter(g => analise(g)?.virada);
-  if (viradas.length) itens.push(`<div class="cartao pad" ${aplicarAttr({ virada: true })} style="cursor:pointer"><div class="rotulo-mini">Viradas do ${refN}</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${viradas.length} jogo${viradas.length > 1 ? "s" : ""}</div><div class="meta">clique para ver</div></div>`);
-  const tardios = comRes.filter(g => { const a = analise(g); return a?.decisivo && a.decisivo.pro && a.decisivo.min >= 85 && resultado(g) === "V"; });
-  if (tardios.length) itens.push(`<div class="cartao pad" ${aplicarAttr({ decisivo: true, golLado: "pro", minDe: 85, res: ["V"] })} style="cursor:pointer"><div class="rotulo-mini">Vitórias com gol decisivo do 85' em diante</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${tardios.length} jogo${tardios.length > 1 ? "s" : ""}</div><div class="meta">clique para ver</div></div>`);
   let tardio = null;
   for (const g of lista) for (const x of golsVisiveis(g)) if (x.min != null && (!tardio || x.min > tardio.x.min)) tardio = { g, x };
   if (tardio) card("Gol mais tardio", tardio.g, `${tardio.x.min}' · ${esc(tardio.x.jog ? nomeJog(tardio.x.jog) : "?")}${tardio.x.contra ? " (contra)" : ""}`);
-  const pens = lista.filter(g => g.mm?.decisao === "Pênaltis" && rel(g));
-  if (pens.length) {
-    const ganhou = pens.filter(g => g.mm.classif === R).length;
-    itens.push(`<div class="cartao pad" ${aplicarAttr({ penaltis: true })} style="cursor:pointer"><div class="rotulo-mini">Disputas de pênaltis</div><div style="font-family:var(--titulo);font-size:22px;font-weight:700;margin:4px 0">${ganhou} de ${pens.length} vencidas</div><div class="meta">clique para ver</div></div>`);
-  }
   if (lista.length) {
     card("Primeiro jogo", lista[0], DIAS[lista[0].dow]);
     card("Último jogo", lista.at(-1), DIAS[lista.at(-1).dow]);
@@ -996,10 +1097,11 @@ function curiosidades(lista) {
 }
 
 const FAIXAS_PUB = [[0, 5000, "até 5 mil"], [5000, 10000, "5 a 10 mil"], [10000, 20000, "10 a 20 mil"], [20000, 30000, "20 a 30 mil"], [30000, 40000, "30 a 40 mil"], [40000, 50000, "40 a 50 mil"], [50000, 60000, "50 a 60 mil"], [60000, 80000, "60 a 80 mil"], [80000, 1e9, "mais de 80 mil"]];
+const DIMS_TIME = new Set(["adv", "mando", "resultado", "placar", "tecref", "tecadv"]);
 
 function dims() {
   const refN = nt(F.ref);
-  return {
+  const todas = {
     ano: ["Ano", g => g.ano, k => k, true],
     decada: ["Década", g => Math.floor(g.ano / 10) * 10, k => `Anos ${k}`, true],
     mes: ["Mês", g => g.mes, k => cap(MESES[k - 1]), true],
@@ -1011,10 +1113,11 @@ function dims() {
     cidade: ["Cidade", g => g.est?.cidade?.id ?? 0, k => cidadeTxt(S.cidades.get(k)) || "?"],
     pais: ["País", g => g.est?.cidade?.pais || "?", k => k],
     camp: ["Campeonato", g => g.campId ?? 0, k => S.camps.get(k) || "?"],
-    adv: [`Adversário do ${refN}`, g => rel(g)?.adv ?? -1, k => k === -1 ? `(jogos sem o ${refN})` : nt(k)],
+    times: ["Time (mandante ou visitante)", g => [g.m, g.v], k => nt(k)],
+    adv: [`Adversário do ${refN}`, g => rel(g)?.adv ?? -1, k => k === -1 ? "—" : nt(k)],
     mando: [`Mando do ${refN}`, g => { const r = rel(g); return r ? (r.lado === "M" ? "Mandante" : "Visitante") : "—"; }, k => k],
     fase: ["Fase (mata-mata)", g => g.mm?.fase || "Não é mata-mata", k => k],
-    resultado: ["Resultado", g => resultado(g) || "—", k => ({ V: "Vitória", E: "Empate", D: "Derrota" }[k] || `Sem o ${refN}`)],
+    resultado: ["Resultado", g => resultado(g) || "—", k => ({ V: "Vitória", E: "Empate", D: "Derrota" }[k] || "—")],
     placar: [`Placar (${refN} primeiro)`, g => { const r = rel(g); return r && r.pro != null ? `${r.pro} × ${r.contra}` : "—"; }, k => k],
     totalgols: ["Total de gols no jogo", g => (g.gm ?? 0) + (g.gv ?? 0), k => `${k} gol${k === 1 ? "" : "s"}`, true],
     pessoa: ["Pessoa da família presente", g => familiaresNoJogo(g), k => nomePessoa(k)],
@@ -1025,26 +1128,26 @@ function dims() {
     publico: ["Faixa de público", g => g.pub ? FAIXAS_PUB.findIndex(([a, b]) => g.pub >= a && g.pub < b) : -1, k => k === -1 ? "Sem público" : FAIXAS_PUB[k][2], true],
     fotos: ["Tem fotos?", g => g.fotos.length ? "Com fotos" : "Sem fotos", k => k]
   };
+  if (modoTotal()) for (const k of DIMS_TIME) delete todas[k];
+  return todas;
 }
 
 function renderExplorador() {
   const el = $("#explorador");
   if (!el) return;
+  const total = modoTotal();
   const D = dims();
-  const [nomeD, fn, rot, ordinal] = D[estado.dim] || D.dia;
-  const lista = filtrados();
-  const grupos = new Map();
-  for (const g of lista) {
-    const ks = [].concat(fn(g));
-    for (const k of ks) {
-      if (!grupos.has(k)) grupos.set(k, []);
-      grupos.get(k).push(g);
-    }
-  }
-  let linhas = [...grupos].map(([k, js]) => {
+  if (!D[estado.dim]) estado.dim = "dia";
+  const [nomeD, fn, rot, ordinal] = D[estado.dim];
+  const lista = listaEstat();
+  let linhas = agrupar(lista, fn).map(([k, js]) => {
     const o = resumo(js);
-    return { k, nome: String(rot(k)), jogos: js.length, V: o.V, E: o.E, D: o.D, aprov: o.aprov ?? -1, gp: o.gp, gc: o.gc };
+    const gols = js.reduce((s, g) => s + (g.gm ?? 0) + (g.gv ?? 0), 0);
+    return { k, nome: String(rot(k)), jogos: js.length, V: o.V, E: o.E, D: o.D, aprov: o.aprov ?? -1, gp: o.gp, gc: o.gc, gols, media: gols / js.length };
   });
+  linhas.sort((a, b) => b.jogos - a.jogos);
+  const ps = posicoes(linhas.map(l => l.jogos));
+  linhas.forEach((l, i) => l.pos = ps[i]);
   const { col, asc } = estado.expOrd;
   if (col) {
     linhas.sort((a, b) => {
@@ -1053,16 +1156,20 @@ function renderExplorador() {
       return asc ? c : -c;
     });
   } else if (ordinal) linhas.sort((a, b) => (typeof a.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k))));
-  else linhas.sort((a, b) => b.jogos - a.jogos);
   const max = Math.max(1, ...linhas.map(l => l.jogos));
   const th = (c, t, n = true) => `<th class="${n ? "num" : ""} ${col === c ? "ord" + (asc ? " asc" : "") : ""}" data-col="${c}">${t}</th>`;
-  el.innerHTML = `<h2>Explorador <small>agrupe os jogos filtrados por qualquer coisa · clique numa linha para ver os jogos</small></h2>
+  const barra = l => total
+    ? `<div class="trilho"><span class="bg" style="width:${(l.jogos / max) * 100}%"></span></div>`
+    : `<div class="trilho"><span class="bv" style="width:${(l.V / max) * 100}%"></span><span class="be" style="width:${(l.E / max) * 100}%"></span><span class="bd" style="width:${(l.D / max) * 100}%"></span></div>`;
+  el.innerHTML = `<h2>Explorador <small>agrupe os jogos filtrados por qualquer coisa · # = colocação por nº de jogos · clique numa linha para ver os jogos</small></h2>
     <div class="cartao pad">
       <div class="explorador-topo"><label class="ordenar">Agrupar por <select id="sel-dim">${Object.entries(D).map(([k, d]) => `<option value="${k}" ${k === estado.dim ? "selected" : ""}>${esc(d[0])}</option>`).join("")}</select></label>
       <span class="meta">${linhas.length} grupo${linhas.length === 1 ? "" : "s"}</span></div>
       <div class="rolagem rolagem-y"><table class="tab">
-        <tr>${th("nome", esc(nomeD), false)}${th("jogos", "Jogos")}<th style="width:22%"></th>${th("V", "V")}${th("E", "E")}${th("D", "D")}${th("aprov", "Aprov.")}${th("gp", "Gols pró")}${th("gc", "Gols contra")}</tr>
-        ${linhas.map(l => `<tr class="clic" data-dimk='${esc(JSON.stringify(l.k))}'><td>${esc(l.nome)}</td><td class="num"><b>${l.jogos}</b></td><td><div class="trilho"><span class="bv" style="width:${(l.V / max) * 100}%"></span><span class="be" style="width:${(l.E / max) * 100}%"></span><span class="bd" style="width:${(l.D / max) * 100}%"></span><span style="width:${((l.jogos - l.V - l.E - l.D) / max) * 100}%;background:#cfc7ba"></span></div></td><td class="num" style="color:var(--v)">${l.V}</td><td class="num" style="color:var(--e)">${l.E}</td><td class="num" style="color:var(--d)">${l.D}</td><td class="num">${l.aprov < 0 ? "–" : pct(l.aprov)}</td><td class="num">${l.gp}</td><td class="num">${l.gc}</td></tr>`).join("")}
+        <tr>${th("pos", "#")}${th("nome", esc(nomeD), false)}${th("jogos", "Jogos")}<th style="width:22%"></th>${total ? th("gols", "Gols") + th("media", "Gols/jogo") : th("V", "V") + th("E", "E") + th("D", "D") + th("aprov", "Aprov.") + th("gp", "Gols pró") + th("gc", "Gols contra")}</tr>
+        ${linhas.map(l => `<tr class="clic" data-dimk='${esc(JSON.stringify(l.k))}'><td class="num pos">${l.pos}º</td><td>${esc(l.nome)}</td><td class="num"><b>${l.jogos}</b></td><td>${barra(l)}</td>${total
+    ? `<td class="num">${l.gols}</td><td class="num">${l.media.toFixed(2).replace(".", ",")}</td>`
+    : `<td class="num" style="color:var(--v)">${l.V}</td><td class="num" style="color:var(--e)">${l.E}</td><td class="num" style="color:var(--d)">${l.D}</td><td class="num">${l.aprov < 0 ? "–" : pct(l.aprov)}</td><td class="num">${l.gp}</td><td class="num">${l.gc}</td>`}</tr>`).join("")}
       </table></div>
     </div>`;
 }
@@ -1071,9 +1178,10 @@ function aplicarDim(dim, k) {
   const P = {
     ano: () => ({ anoDe: k, anoAte: k }), decada: () => ({ anoDe: k, anoAte: k + 9 }), mes: () => ({ meses: [k] }), dia: () => ({ dias: [k] }),
     dow: () => ({ dows: [k] }), periodo: () => ({ periodo: k }), estadio: () => k ? { estadio: k } : null, cidade: () => k ? { cidade: k } : null,
-    pais: () => k !== "?" ? { pais: k } : null, camp: () => k ? { camps: [k] } : null, adv: () => k !== -1 ? { escopo: "time", time: k } : { escopo: "outros" },
+    pais: () => k !== "?" ? { pais: k } : null, camp: () => k ? { camps: [k] } : null, adv: () => k !== -1 ? { escopo: "time", time: k } : null,
+    times: () => ({ escopo: "time", time: k }),
     mando: () => k === "Mandante" ? { mando: "casa" } : k === "Visitante" ? { mando: "fora" } : null,
-    fase: () => k === "Não é mata-mata" ? { mm: "nao" } : { fase: k }, resultado: () => k !== "—" ? { res: [k] } : { escopo: "outros" },
+    fase: () => k === "Não é mata-mata" ? { mm: "nao" } : { fase: k }, resultado: () => k !== "—" ? { res: [k] } : null,
     placar: () => { if (k === "—") return null; const [a, b] = k.split(" × ").map(Number); return { gpMin: a, gpMax: a, gcMin: b, gcMax: b }; },
     totalgols: () => ({ tgMin: k, tgMax: k }), pessoa: () => ({ pessoas: [...new Set([...F.pessoas, k])] }),
     arb: () => k ? { arbitro: k } : null, tecref: () => k ? { tecnico: k } : null, tecadv: () => k ? { tecnico: k } : null,
@@ -1081,7 +1189,7 @@ function aplicarDim(dim, k) {
   }[dim];
   const patch = P ? P() : null;
   if (!patch) return;
-  Object.assign(F, patch);
+  Object.assign(F, patchEst(patch));
   irPara("jogos");
 }
 
@@ -1094,25 +1202,26 @@ function renderEstadios() {
     m.get(g.est.id).push(g);
   }
   const ests = [...m].map(([id, js]) => ({ e: S.estadios.get(id), js, o: resumo(js) })).sort((a, b) => b.js.length - a.js.length || a.e.curto.localeCompare(b.e.curto));
+  const ps = posicoes(ests.map(x => x.js.length));
   const cidades = new Set(ests.map(x => x.e.cidade?.id));
   const paises = new Set(ests.map(x => x.e.cidade?.pais));
   const quem = FAMILIA.filter(p => lista.some(g => g.pres.has(p.id)));
   $("#conteudo").innerHTML = `
     <div class="cabeca"><div><h1>Estádios</h1><p>${tituloQuem()}</p></div>
       <div class="ordenar"><b>${ests.length}</b> estádios · <b>${cidades.size}</b> cidades · <b>${paises.size}</b> país${paises.size === 1 ? "" : "es"}</div></div>
-    ${ests.length ? `<div class="grade gauto">${ests.map(({ e, js, o }) => {
+    ${ests.length ? `<div class="grade gauto">${ests.map(({ e, js, o }, i) => {
     const fam = quem.map(p => [p, js.filter(g => g.pres.has(p.id)).length]).filter(x => x[1]);
     return `<div class="cartao estadio-card" ${aplicarAttr({ estadio: e.id })}>
-        <div class="estadio-topo"><div><h3>${esc(e.curto)}</h3><div class="meta">${e.apelido && e.apelido !== e.nome ? esc(e.nome) + "<br>" : ""}${esc(cidadeTxt(e.cidade))}</div></div><div class="num">${js.length}</div></div>
+        <div class="estadio-topo"><div><span class="pos-badge">${ps[i]}º</span><h3>${esc(e.curto)}</h3><div class="meta">${e.apelido && e.apelido !== e.nome ? esc(e.nome) + "<br>" : ""}${esc(cidadeTxt(e.cidade))}</div></div><div class="num">${js.length}</div></div>
         ${o.n ? `<div class="vedd"><span class="v">${o.V}V</span><span class="e">${o.E}E</span><span class="d">${o.D}D</span><span style="color:var(--suave);font-weight:500">${pct(o.aprov)} do ${esc(nt(F.ref))}</span></div>` : ""}
         <div class="meta">1ª vez: ${dataJogo(js[0])}${js.length > 1 ? ` · última: ${dataJogo(js.at(-1))}` : ""}</div>
         <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default;padding:2px 8px 2px 3px;font-size:12px">${ini(p.id)} ${n}</span>`).join("")}</div>
       </div>`;
   }).join("")}</div>
-    <div class="secao"><h2>Quem foi a cada estádio</h2><div class="cartao pad rolagem"><table class="tab">
-      <tr><th>Estádio</th>${quem.map(p => `<th class="num">${esc(p.nome)}</th>`).join("")}<th class="num">Total</th></tr>
-      ${ests.map(({ e, js }) => `<tr class="clic" ${aplicarAttr({ estadio: e.id })}><td>${esc(e.curto)}</td>${quem.map(p => { const n = js.filter(g => g.pres.has(p.id)).length; return `<td class="num" style="${n ? "font-weight:700" : "color:#c9c0b2"}">${n || "·"}</td>`; }).join("")}<td class="num"><b>${js.length}</b></td></tr>`).join("")}
-      <tr><td><b>Estádios diferentes</b></td>${quem.map(p => `<td class="num"><b>${ests.filter(x => x.js.some(g => g.pres.has(p.id))).length}</b></td>`).join("")}<td class="num"><b>${ests.length}</b></td></tr>
+    <div class="secao"><h2>Quem foi a cada estádio</h2><div class="cartao pad rolagem rolagem-y"><table class="tab">
+      <tr><th class="num">#</th><th>Estádio</th>${quem.map(p => `<th class="num">${esc(p.nome)}</th>`).join("")}<th class="num">Total</th></tr>
+      ${ests.map(({ e, js }, i) => `<tr class="clic" ${aplicarAttr({ estadio: e.id })}><td class="num pos">${ps[i]}º</td><td>${esc(e.curto)}</td>${quem.map(p => { const n = js.filter(g => g.pres.has(p.id)).length; return `<td class="num" style="${n ? "font-weight:700" : "color:#c9c0b2"}">${n || "·"}</td>`; }).join("")}<td class="num"><b>${js.length}</b></td></tr>`).join("")}
+      <tr><td></td><td><b>Estádios diferentes</b></td>${quem.map(p => `<td class="num"><b>${ests.filter(x => x.js.some(g => g.pres.has(p.id))).length}</b></td>`).join("")}<td class="num"><b>${ests.length}</b></td></tr>
     </table></div></div>` : `<div class="vazio"><span class="grande">🏟️</span>Nenhum estádio com esses filtros.</div>`}`;
 }
 
@@ -1123,16 +1232,13 @@ function renderJogadores() {
   const lado = estado.lado;
   const ladoOk = (g, t) => lado === "todos" || (lado === "ref" ? t === R : rel(g) ? t !== R : true);
   const emCampo = new Map(), times = new Map(), artil = new Map(), tecs = new Map(), contra = new Map();
+  const somaTime = (id, t) => { if (!times.has(id)) times.set(id, new Map()); times.get(id).set(t, (times.get(id).get(t) || 0) + 1); };
   for (const g of lista) {
     for (const [t, ids] of g.escal) {
       if (!ladoOk(g, t)) continue;
-      for (const id of ids) {
-        emCampo.set(id, (emCampo.get(id) || 0) + 1);
-        if (!times.has(id)) times.set(id, new Map());
-        times.get(id).set(t, (times.get(id).get(t) || 0) + 1);
-      }
+      for (const id of ids) { emCampo.set(id, (emCampo.get(id) || 0) + 1); somaTime(id, t); }
     }
-    for (const [t, id] of g.tecs) if (ladoOk(g, t)) { tecs.set(id, (tecs.get(id) || 0) + 1); if (!times.has(id)) times.set(id, new Map()); times.get(id).set(t, (times.get(id).get(t) || 0) + 1); }
+    for (const [t, id] of g.tecs) if (ladoOk(g, t)) { tecs.set(id, (tecs.get(id) || 0) + 1); somaTime(id, t); }
     for (const x of golsVisiveis(g)) {
       if (!x.jog || !ladoOk(g, x.time)) continue;
       if (x.contra) contra.set(x.jog, (contra.get(x.jog) || 0) + 1);
@@ -1140,21 +1246,39 @@ function renderJogadores() {
     }
   }
   const timeDe = id => { const m = times.get(id); if (!m) return ""; return nt([...m].sort((a, b) => b[1] - a[1])[0][0]); };
-  const top = (m, n = 25) => [...m].sort((a, b) => b[1] - a[1] || nomeJog(a[0]).localeCompare(nomeJog(b[0]))).slice(0, n);
-  const lst = (m, cls, vazio) => {
-    const t = top(m);
-    return t.length ? `<div class="barras">${t.map(([id, n]) => barraL(`${S.jogadores.get(id)?.hist ? '<span class="estrela">★</span> ' : ""}${esc(nomeJog(id))} <span class="meta">· ${esc(timeDe(id))}</span>`, n, t[0][1], "", cls, `data-jogador="${id}"`)).join("")}</div>` : `<div class="vazio">${vazio}</div>`;
-  };
+  const lst = (m, cls, vazio) => listaRank(
+    [...m].sort((a, b) => b[1] - a[1] || nomeJog(a[0]).localeCompare(nomeJog(b[0]), "pt-BR")),
+    id => `${rotJog(id)} <span class="meta">· ${esc(timeDe(id))}</span>`, attrJog, cls, vazio);
   $("#conteudo").innerHTML = `
     <div class="cabeca"><div><h1>Jogadores</h1><p>${tituloQuem()} · ${lista.length} jogos</p></div>
       <div class="linha-filtro"><input type="search" id="busca-jogador" list="dl-jogadores" placeholder="🔎 Procurar um jogador ou técnico…" style="width:280px">
-      <div class="segmentado"><button data-lado="todos" class="${lado === "todos" ? "on" : ""}">Todos</button><button data-lado="ref" class="${lado === "ref" ? "on" : ""}">Do ${refN}</button><button data-lado="adv" class="${lado === "adv" ? "on" : ""}">Adversários</button></div></div></div>
+      <div class="segmentado"><button data-lado="todos" class="${lado === "todos" ? "on" : ""}">Todos</button><button data-lado="ref" class="${lado === "ref" ? "on" : ""}">Do ${refN}</button><button data-lado="adv" class="${lado === "adv" ? "on" : ""}">Adversários do ${refN}</button></div></div></div>
     <div class="grade g2">
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Artilheiros vistos</h2><div class="cartao pad">${lst(artil, "bvd", "Nenhum gol aqui.")}</div></div>
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Mais vistos em campo</h2><div class="cartao pad">${lst(emCampo, "bg", "Sem escalações registradas aqui.")}</div></div>
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Técnicos mais vistos</h2><div class="cartao pad">${lst(tecs, "bg", "Sem técnicos registrados aqui.")}</div></div>
-      <div><h2 style="font-size:24px;text-transform:uppercase;margin-bottom:12px">Gols contra</h2><div class="cartao pad">${lst(contra, "bd", "Nenhum gol contra aqui.")}</div></div>
+      ${bloco(`Artilheiros vistos <small class="meta">${artil.size}</small>`, lst(artil, "bvd", "Nenhum gol aqui."))}
+      ${bloco(`Quem mais jogou <small class="meta">${emCampo.size}</small>`, lst(emCampo, "bg", "Sem escalações registradas aqui."))}
+      ${bloco(`Técnicos mais vistos <small class="meta">${tecs.size}</small>`, lst(tecs, "bg", "Sem técnicos registrados aqui."))}
+      ${bloco(`Gols contra <small class="meta">${contra.size}</small>`, lst(contra, "bd", "Nenhum gol contra aqui."))}
     </div>`;
+}
+
+let RANK_GLOBAL = null;
+function rankGlobal() {
+  if (RANK_GLOBAL) return RANK_GLOBAL;
+  const campo = new Map(), gols = new Map(), tec = new Map();
+  for (const g of JOGOS) {
+    g.emCampo.forEach(id => campo.set(id, (campo.get(id) || 0) + 1));
+    g.tecs.forEach(id => tec.set(id, (tec.get(id) || 0) + 1));
+    g.gols.forEach(x => { if (x.jog && !x.contra) gols.set(x.jog, (gols.get(x.jog) || 0) + 1); });
+  }
+  const pos = m => {
+    const arr = [...m].sort((a, b) => b[1] - a[1]);
+    const ps = posicoes(arr.map(x => x[1]));
+    const r = new Map();
+    arr.forEach(([k], i) => r.set(k, ps[i]));
+    return r;
+  };
+  RANK_GLOBAL = { campo: pos(campo), gols: pos(gols), tec: pos(tec) };
+  return RANK_GLOBAL;
 }
 
 function abrirJogador(id) {
@@ -1174,6 +1298,7 @@ function abrirJogador(id) {
   const faixas = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75], [76, 90], [91, 200]];
   const porF = faixas.map(([a, b]) => golsPro.filter(o => o.x.min >= a && o.x.min <= b).length);
   const maxF = Math.max(1, ...porF);
+  const rg = rankGlobal();
   const idade = j.nasc ? `${dataBR(j.nasc)}` : "";
   $("#modal-corpo").innerHTML = `
     <div class="perfil">
@@ -1183,8 +1308,9 @@ function abrirJogador(id) {
         <p class="meta">${idade ? "Nascido em " + idade + " · " : ""}${[...times].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(nt(t))} (${n})`).join(", ")}</p>
         ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
         <div class="kpis" style="margin:12px 0">
-          <div class="kpi"><div class="val">${js.length}</div><div class="nome">Jogos vistos</div>${comoTec ? `<div class="sub">${comoTec} como técnico</div>` : ""}</div>
-          <div class="kpi"><div class="val">${golsPro.length}</div><div class="nome">Gols vistos</div>${gols.length - golsPro.length ? `<div class="sub">+${gols.length - golsPro.length} contra</div>` : ""}</div>
+          <div class="kpi"><div class="val">${js.length}</div><div class="nome">Jogos vistos</div>${rg.campo.get(id) ? `<div class="sub">${rg.campo.get(id)}º que a família mais viu jogar</div>` : ""}</div>
+          ${golsPro.length ? `<div class="kpi"><div class="val">${golsPro.length}</div><div class="nome">Gols vistos</div><div class="sub">${rg.gols.get(id)}º artilheiro visto${gols.length - golsPro.length ? ` · +${gols.length - golsPro.length} contra` : ""}</div></div>` : ""}
+          ${comoTec ? `<div class="kpi"><div class="val">${comoTec}</div><div class="nome">Jogos como técnico</div><div class="sub">${rg.tec.get(id)}º técnico mais visto</div></div>` : ""}
         </div>
         <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default">${ini(p.id)} ${esc(p.nome)} · ${n}</span>`).join("")}</div>
         <div class="linha-filtro" style="margin-top:12px">
@@ -1343,6 +1469,7 @@ function renderHall() {
     for (const id of g.emCampo) if (S.jogadores.get(id)?.hist) { if (!jogs.has(id)) jogs.set(id, []); jogs.get(id).push(g); }
   }
   const lj = [...jogs].sort((a, b) => b[1].length - a[1].length || nomeJog(a[0]).localeCompare(nomeJog(b[0])));
+  const psH = posicoes(lj.map(x => x[1].length));
   const outrosDe = js => {
     const s = new Set();
     js.forEach(g => familiaresNoJogo(g).forEach(p => { if (p !== pid) s.add(p); }));
@@ -1364,13 +1491,13 @@ function renderHall() {
             <p><b>${pid == null ? "Estavam lá" : "Também viram"}:</b> ${esc((pid == null ? familiaresNoJogo(g).map(nomePessoa) : outros).join(", ") || "ninguém mais")}</p></div></div>`;
   }).join("") : `<div class="vazio">${esc(cap(quem))} ainda não tem jogos históricos.</div>`}</div></div>
       <div><h2 style="font-size:26px;text-transform:uppercase;margin-bottom:12px">Jogadores históricos <small class="meta" style="font-family:var(--texto);font-size:14px;text-transform:none">${lj.length}</small></h2>
-        <div class="lista-jogos" style="gap:10px">${lj.length ? lj.map(([id, js]) => {
+        <div class="lista-jogos" style="gap:10px">${lj.length ? lj.map(([id, js], iH) => {
     const j = S.jogadores.get(id);
     return `<div class="cartao hall-item">
             <div class="img" data-jogador="${id}" style="cursor:pointer">${j.foto ? `<img src="${esc(j.foto)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="falhaImg(this)">` : "⭐"}</div>
-            <div><h3 class="nome-jog" data-jogador="${id}">${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele</p>
+            <div><h3 class="nome-jog" data-jogador="${id}"><span class="pos">${psH[iH]}º</span> ${esc(j.nome)}</h3><p class="meta">${esc(cap(quem))} viu ${js.length === 1 ? "1 jogo" : js.length + " jogos"} dele</p>
             ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
-            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(JOGOS.filter(g => [...g.emCampo].includes(id))).join(", ") || "ninguém mais")}</p>` : ""}
+            ${pid != null ? `<p><b>Também viram:</b> ${esc(outrosDe(js).join(", ") || "ninguém mais")}</p>` : ""}
             <details><summary>Jogos</summary><ul>${js.map(g => `<li data-jogo="${g.id}">${dataJogo(g)} — ${placarCurto(g)}</li>`).join("")}</ul></details></div></div>`;
   }).join("") : `<div class="vazio">${esc(cap(quem))} ainda não viu nenhum jogador histórico em campo.</div>`}</div></div>
     </div>`;
