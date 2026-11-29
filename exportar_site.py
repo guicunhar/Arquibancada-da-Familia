@@ -60,8 +60,8 @@ def exportar():
                                        OR id_jogador IN (SELECT id_jogador FROM gols)"""),
         "escalacoes": [[j, t, ids] for (j, t), ids in escalacoes.items()],
         "tecnicos": linhas(con, "SELECT id_jogo, id_jogador, id_time FROM tecnico_jogo"),
-        "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra FROM gols
-                               ORDER BY id_jogo, minuto IS NULL, minuto, id_gol"""),
+        "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo FROM gols
+                               ORDER BY id_jogo, minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol"""),
         "presenca": linhas(con, "SELECT id_jogo, id_pessoa FROM presenca"),
         "fotos": fotos,
         "foto_pessoa": linhas(con, "SELECT id_foto, id_pessoa FROM foto_pessoa"),
