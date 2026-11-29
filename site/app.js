@@ -365,10 +365,12 @@ function lerHash() {
   estado.aba = ABAS[aba] ? aba : "lembrancas";
   const f = p.get("f");
   F = filtrosPadrao();
+  let lido = {};
   if (f) {
-    try { Object.assign(F, JSON.parse(f)); } catch (e) { }
+    try { lido = JSON.parse(f) || {}; } catch (e) { lido = {}; }
+    Object.assign(F, lido);
   }
-  F.ref = F.escopo === "time" && F.time != null ? F.time : FLU;
+  if (!lido.ref) F.ref = FLU;
   renderTudo();
   const j = +p.get("jogo");
   if (j && JOGO.has(j)) abrirJogo(j, false);
@@ -1098,6 +1100,25 @@ function renderEstat() {
   renderExplorador();
 }
 
+function tabelaTimesDec(js, vazio) {
+  if (!js.length) return `<div class="vazio">${vazio}</div>`;
+  const m = new Map();
+  for (const g of js) {
+    for (const t of [g.m, g.v]) {
+      if (!m.has(t)) m.set(t, { n: 0, c: 0 });
+      const o = m.get(t);
+      o.n++;
+      if (g.mm.classif === t) o.c++;
+    }
+  }
+  const linhas = [...m].sort((a, b) => b[1].c - a[1].c || (a[1].n - a[1].c) - (b[1].n - b[1].c) || nt(a[0]).localeCompare(nt(b[0]), "pt-BR"));
+  const ps = posicoes(linhas.map(([, o]) => o.c));
+  return `<div class="rolagem-lista"><table class="tab compacta">
+    <tr><th class="num">#</th><th>Time</th><th class="num" title="Decisões disputadas">Disput.</th><th class="num" title="Classificou">Class.</th><th class="num" title="Eliminado">Elim.</th></tr>
+    ${linhas.map(([t, o], i) => `<tr class="clic" ${aplicarAttr({ escopo: "time", time: t, mm: "sim" })}><td class="num pos">${ps[i]}º</td><td>${esc(nt(t))}</td><td class="num">${o.n}</td><td class="num" style="color:var(--v)"><b>${o.c}</b></td><td class="num" style="color:var(--d)">${o.n - o.c}</td></tr>`).join("")}
+  </table></div>`;
+}
+
 function secaoMataMata(lista, total) {
   const R = F.ref;
   const refN = esc(nt(R));
@@ -1125,6 +1146,10 @@ function secaoMataMata(lista, total) {
         ${kpi(dec.filter(g => g.mm.decisao === "Prorrogação").length, "Decididos na prorrogação")}
       </div>
       <div class="grade g2" style="margin-top:20px">
+        ${bloco(`Classificações em jogos decisivos <small class="meta">por time</small>`, tabelaTimesDec(dec, "Nenhum jogo decisivo aqui."))}
+        ${bloco(`Classificações nos pênaltis <small class="meta">por time</small>`, tabelaTimesDec(pens, "Nenhuma disputa de pênaltis aqui."))}
+      </div>
+      <div class="grade g2" style="margin-top:24px">
         ${bloco(`Disputas de pênaltis <small class="meta">${pens.length}</small>`, tabelaDec(pens, "Nenhuma disputa de pênaltis aqui."))}
         ${bloco(`Todas as decisões <small class="meta">${dec.length}</small>`, tabelaDec(dec, "Nenhum jogo decisivo aqui."))}
       </div></div>`;
@@ -1156,6 +1181,20 @@ function secaoMataMata(lista, total) {
       ${bloco("Por fase", grupoTab(g => g.mm.fase, k => esc(k), k => aplicarAttr({ fase: k })))}
       ${bloco("Por campeonato", grupoTab(g => g.campId, k => esc(S.camps.get(k)), k => aplicarAttr({ camps: [k], mm: "sim" })))}
       ${bloco("Por adversário", grupoTab(g => rel(g).adv, k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k, mm: "sim" })))}
+    </div>
+    <div class="grade g2" style="margin-top:24px">
+      ${bloco(`Pênaltis por adversário <small class="meta">${pensGanhos.length} de ${pens.length}</small>`, pens.length ? (() => {
+        const linhas = agrupar(pens, g => rel(g).adv).map(([k, js]) => [k, js.length, js.filter(g => g.mm.classif === R).length]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+        const ps = posicoes(linhas.map(l => l[1]));
+        return `<div class="rolagem-lista"><table class="tab compacta"><tr><th class="num">#</th><th>Adversário</th><th class="num">Disputas</th><th class="num">Venceu</th><th class="num">Perdeu</th><th class="num">%</th></tr>
+          ${linhas.map(([k, n, c], i) => `<tr class="clic" ${aplicarAttr({ escopo: "time", time: k, penaltis: true })}><td class="num pos">${ps[i]}º</td><td>${esc(nt(k))}</td><td class="num">${n}</td><td class="num" style="color:var(--v)"><b>${c}</b></td><td class="num" style="color:var(--d)">${n - c}</td><td class="num">${pct(c / n)}</td></tr>`).join("")}</table></div>`;
+      })() : `<div class="vazio">Nenhuma disputa de pênaltis aqui.</div>`)}
+      ${bloco(`Quem eliminou o ${refN} <small class="meta">${dec.length - cls.length} eliminações</small>`, (() => {
+        const el = dec.filter(g => g.mm.classif !== R);
+        if (!el.length) return `<div class="vazio">O ${refN} não foi eliminado em nenhuma decisão aqui.</div>`;
+        const linhas = agrupar(el, g => g.mm.classif).map(([k, js]) => [k, js.length]).sort((a, b) => b[1] - a[1]);
+        return listaRank(linhas, k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k, classif: "nao" }), "bd");
+      })())}
     </div>
     <div class="grade g2" style="margin-top:24px">
       ${bloco(`Disputas de pênaltis <small class="meta">${pensGanhos.length} vencida${pensGanhos.length === 1 ? "" : "s"}, ${pens.length - pensGanhos.length} perdida${pens.length - pensGanhos.length === 1 ? "" : "s"}</small>`, tabelaDec(pens, "Nenhuma disputa de pênaltis aqui."))}
