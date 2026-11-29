@@ -8,7 +8,7 @@ from datetime import datetime
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(PASTA, "proj_futebol_familia.db")
-SAIDA = os.path.join(PASTA, "docs", "dados.json")
+SAIDA = os.path.join(PASTA, "site", "dados.json")
 
 
 def drive_id(texto):
@@ -78,7 +78,7 @@ def exportar():
 
 def publicar():
     hora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    subprocess.run(["git", "add", "docs"], cwd=PASTA, check=True)
+    subprocess.run(["git", "add", "-A", "site"], cwd=PASTA, check=True)
     feito = subprocess.run(["git", "commit", "-m", f"Atualiza dados do site ({hora})"], cwd=PASTA)
     if feito.returncode != 0:
         print("Nada mudou desde a última publicação.")
