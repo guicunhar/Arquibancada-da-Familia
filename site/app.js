@@ -17,6 +17,7 @@ const MESES_C = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", 
 const ICO = {
   foto: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   filtro: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  play: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   busca: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>'
 };
 const CORES = ["#7b1530", "#00613c", "#b5651d", "#2c5d8f", "#7a4fa3", "#a33b6b", "#3f7f7a", "#8a6d1d", "#4b5a2a", "#99452e", "#555"];
@@ -85,11 +86,11 @@ function montar(D) {
   FLU = [...S.times.values()].find(t => t.nome === "Fluminense")?.id ?? null;
 
   const mm = new Map(D.mata_mata.map(([id, fase, tipo, decisao, classif]) => [id, { fase, tipo, decisao, classif }]));
-  for (const [id, data, hora, m, gm, gv, v, e, c, a, pub, hist, obs] of D.jogos) {
+  for (const [id, data, hora, m, gm, gv, v, e, c, a, pub, hist, obs, video] of D.jogos) {
     const [ano, mes, dia] = data.split("-").map(Number);
     const g = {
       id, data, hora, ano, mes, dia, dow: new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay(),
-      m, v, gm, gv, est: S.estadios.get(e) || null, campId: c, camp: S.camps.get(c) || "", arb: a, pub, hist: !!hist, obs,
+      m, v, gm, gv, est: S.estadios.get(e) || null, campId: c, camp: S.camps.get(c) || "", arb: a, pub, hist: !!hist, obs, video: video || null,
       mm: mm.get(id) || null, pres: new Set(), escal: new Map(), emCampo: new Set(), tecs: new Map(), gols: [], fotos: [], _cache: null
     };
     JOGOS.push(g);
@@ -459,7 +460,7 @@ function linhaJogo(g, R = F.ref) {
     <div class="lj-placar"><span class="t m ${g.m === R ? "ref" : ""}">${esc(nt(g.m))}</span><span class="gols">${num(g.gm)} × ${num(g.gv)}</span><span class="t v ${g.v === R ? "ref" : ""}">${esc(nt(g.v))}</span></div>
     <div class="lj-info"><b>${esc(g.camp)}</b>${esc([g.mm?.fase, pen].filter(Boolean).join(" · ") || (g.est ? g.est.curto + (g.est.cidade ? " · " + g.est.cidade.cidade : "") : ""))}</div>
     <div class="lj-pres">${fam.map(ini).join("")}</div>
-    <div class="lj-extra">${g.fotos.length ? `<span title="${g.fotos.length} foto(s)">${ICO.foto} ${g.fotos.length}</span>` : ""}${g.hist ? '<span class="estrela" title="Jogo histórico">★</span>' : ""}</div>
+    <div class="lj-extra">${g.video ? `<a class="lj-video" href="${esc(g.video)}" target="_blank" rel="noopener" title="Ver os gols no YouTube">${ICO.play}</a>` : ""}${g.fotos.length ? `<span title="${g.fotos.length} foto(s)">${ICO.foto} ${g.fotos.length}</span>` : ""}${g.hist ? '<span class="estrela" title="Jogo histórico">★</span>' : ""}</div>
   </div>`;
 }
 
@@ -1631,6 +1632,7 @@ function abrirJogo(id, mexerHash = true) {
       <div><h3>Quem estava lá</h3><div class="pessoas-lista">${fam.length ? fam.map(p => `<span class="chip" style="cursor:default">${ini(p)} ${esc(nomePessoa(p))}</span>`).join("") : '<span class="meta">Ninguém registrado.</span>'}
         ${naFoto.size ? `<span class="meta" style="align-self:center">· nas fotos também: ${[...naFoto].map(nomePessoa).map(esc).join(", ")}</span>` : ""}</div></div>
       ${g.fotos.length ? `<div><h3>Fotos (${g.fotos.length})</h3><div class="fotos-jogo">${g.fotos.map(f => `<div data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 400)}</div>`).join("")}</div></div>` : ""}
+      ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
       ${g.gols.length ? `<div><h3>Gols</h3><div class="linha-gols"><div class="col">${golsDe(g.m).map(golHtml).join("") || '<span class="meta">—</span>'}</div><div class="col dir">${golsDe(g.v).map(golHtml).join("") || '<span class="meta">—</span>'}</div></div></div>` : ""}
       <div><h3>Ficha</h3><div class="ficha">
         <div><span>Data</span>${cap(DIAS[g.dow])}, ${dataJogo(g)}</div>
@@ -1777,6 +1779,7 @@ function renderLembrancas() {
         <div class="meta">${esc(g.camp)}${g.mm ? " · " + esc(g.mm.fase) : ""}${g.est ? " · " + esc(g.est.curto) + (g.est.cidade ? ", " + esc(g.est.cidade.cidade) : "") : ""}${g.pub ? " · " + milhar(g.pub) + " pessoas" : ""}</div>
         ${notaPenaltis(g) ? `<div class="meta">Classificado: ${esc(notaPenaltis(g))}</div>` : ""}
         ${gols.length ? `<div class="meta">Gols: ${esc(gols.join(", "))}</div>` : ""}
+        ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
         ${g.obs ? `<div class="obs">${linkificar(g.obs)}</div>` : ""}
         <div class="pessoas-lista">${fam.map(p => `<span class="chip" style="cursor:default">${ini(p)} ${esc(nomePessoa(p))}</span>`).join("")}</div>
         ${g.fotos.length > 1 ? `<div class="miniaturas">${g.fotos.slice(1, 7).map(f => `<span data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 200)}</span>`).join("")}${g.fotos.length > 7 ? `<span class="meta" style="align-self:center">+${g.fotos.length - 7}</span>` : ""}</div>` : ""}

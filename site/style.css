@@ -405,3 +405,10 @@ table.tab.compacta td:nth-child(2) { min-width: 0; }
 .colunas.minuto { gap: 1px; }
 .colunas.minuto .n { display: none; }
 .colunas.minuto .pilha { border-radius: 1px 1px 0 0; }
+
+.btn-video { display: inline-flex; align-items: center; gap: 8px; background: var(--grena); color: #fff; text-decoration: none; padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; transition: background var(--rapido); }
+.btn-video:hover { background: #6f1631; }
+.btn-video .ico { width: 15px; height: 15px; }
+.lj-video { color: var(--grena); display: inline-flex; }
+.lj-video .ico { width: 16px; height: 16px; }
+.lj-video:hover { color: #6f1631; }
