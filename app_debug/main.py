@@ -311,6 +311,8 @@ SQL_JOGOS = """
     LEFT JOIN cidades ci ON ci.id_cidade = e.id_cidade
 """
 
+CRITERIOS = ["Vitória no jogo", "Placar agregado", "Gol fora de casa", "Vantagem da campanha"]
+
 SQL_PEND = """
     SELECT j.id_jogo, j.data, j.horario, m.time AS mandante, v.time AS visitante, j.gols_mandante AS gm, j.gols_visitante AS gv,
            j.id_estadio, j.id_campeonato, j.id_arbitro, j.publico,
@@ -331,8 +333,10 @@ SQL_PEND = """
            (SELECT COUNT(*) FROM foto f WHERE f.id_jogo = j.id_jogo) AS fotos,
            (SELECT COUNT(*) FROM foto f WHERE f.id_jogo = j.id_jogo
                AND NOT EXISTS (SELECT 1 FROM foto_pessoa fp WHERE fp.id_foto = f.id_foto)) AS fotos_sem_pessoa,
-           (SELECT COUNT(*) FROM presenca pr WHERE pr.id_jogo = j.id_jogo) AS presencas
+           (SELECT COUNT(*) FROM presenca pr WHERE pr.id_jogo = j.id_jogo) AS presencas,
+           mm.tipo_decisao, mm.id_classificado, mm.criterio, mm.id_gol_classificacao
     FROM jogos j
+    LEFT JOIN jogos_mata_mata mm ON mm.id_jogo = j.id_jogo
     JOIN times m ON m.id_time = j.id_mandante
     JOIN times v ON v.id_time = j.id_visitante
 """
@@ -374,6 +378,8 @@ def lista_pendencias(r):
         p.append(("Árbitro", "Árbitro em branco"))
     if pd.isna(r["publico"]):
         p.append(("Público", "Público em branco"))
+    if r["tipo_decisao"] == "Tempo Normal" and pd.isna(r["criterio"]):
+        p.append(("Mata-mata", "Critério da vaga em branco"))
     return p
 
 
@@ -452,14 +458,21 @@ with aba_consultas:
             c2.markdown(f"**Público:** {publico}")
 
             mata = consulta("""
-                SELECT mm.fase, mm.tipo_jogo, mm.tipo_decisao, t.time AS classificado
+                SELECT mm.fase, mm.tipo_jogo, mm.tipo_decisao, t.time AS classificado, mm.criterio,
+                       jt.nome AS gol_vaga, g.minuto AS gol_vaga_min
                 FROM jogos_mata_mata mm LEFT JOIN times t ON t.id_time = mm.id_classificado
+                LEFT JOIN gols g ON g.id_gol = mm.id_gol_classificacao
+                LEFT JOIN jogador_tecnico jt ON jt.id_jogador = g.id_jogador
                 WHERE mm.id_jogo = ?""", (id_j,))
             if not mata.empty:
                 m = mata.iloc[0]
                 partes = [x for x in [m["fase"], m["tipo_jogo"], m["tipo_decisao"]] if pd.notna(x) and x]
                 if pd.notna(m["classificado"]):
                     partes.append(f"classificado: {m['classificado']}")
+                if pd.notna(m["criterio"]):
+                    partes.append(f"vaga: {m['criterio'].lower()}")
+                if pd.notna(m["gol_vaga_min"]):
+                    partes.append(f"gol da vaga: {m['gol_vaga'] if pd.notna(m['gol_vaga']) else '?'} ({int(m['gol_vaga_min'])}')")
                 st.markdown("**Mata-mata:** " + " · ".join(partes))
             if pd.notna(r["observacao"]) and r["observacao"]:
                 st.markdown(f"**Observação:** {r['observacao']}")
@@ -709,9 +722,60 @@ with aba_pend:
                 st.markdown(f"- ⚠️ {txt}")
 
 with aba_cadastros:
-    t_jogo, t_esc, t_hist, t_pres, t_foto, t_pessoa, t_time, t_est, t_cid, t_camp, t_jog = st.tabs(
-        ["Jogo", "Escalação", "Jogo histórico", "Presença", "Foto", "Pessoa", "Time", "Estádio", "Cidade", "Campeonato",
-         "Jogador / Técnico"])
+    t_jogo, t_mata, t_esc, t_hist, t_pres, t_foto, t_pessoa, t_time, t_est, t_cid, t_camp, t_jog = st.tabs(
+        ["Jogo", "Mata-mata", "Escalação", "Jogo histórico", "Presença", "Foto", "Pessoa", "Time", "Estádio", "Cidade",
+         "Campeonato", "Jogador / Técnico"])
+
+    with t_mata:
+        decisivos = opcoes("""
+            SELECT jc.id_jogo,
+                   jc.data || '  |  ' || jc.mandante || ' ' || IFNULL(jc.gols_mandante, '-') || ' x ' ||
+                   IFNULL(jc.gols_visitante, '-') || ' ' || jc.visitante || '  |  ' || IFNULL(mm.fase, '') ||
+                   CASE WHEN mm.criterio IS NULL AND mm.tipo_decisao = 'Tempo Normal' THEN '  (sem critério)' ELSE '' END
+            FROM jogos_mata_mata mm JOIN jogos_completos jc ON jc.id_jogo = mm.id_jogo
+            WHERE mm.id_classificado IS NOT NULL
+            ORDER BY jc.data DESC
+        """)
+        so_vazios = st.checkbox("Só jogos sem critério", key="mm_vazios")
+        lista_mm = [k for k in decisivos if not so_vazios or k.endswith("(sem critério)")]
+        escolhido = st.selectbox("Jogo decisivo", lista_mm, index=None, placeholder="Escolha o jogo (digite para buscar)",
+                                 key="mm_jogo")
+        if escolhido:
+            id_j = decisivos[escolhido]
+            atual = consulta("""
+                SELECT mm.*, j.id_mandante, j.id_visitante, j.id_campeonato, j.data, t.time AS classificado
+                FROM jogos_mata_mata mm JOIN jogos j ON j.id_jogo = mm.id_jogo
+                LEFT JOIN times t ON t.id_time = mm.id_classificado
+                WHERE mm.id_jogo = ?""", (id_j,)).iloc[0]
+            st.caption(f"Decidido em: {atual['tipo_decisao'] or '—'} · Classificado: {atual['classificado']}")
+            pos = CRITERIOS.index(atual["criterio"]) if pd.notna(atual["criterio"]) else None
+            criterio = st.selectbox("Como a vaga foi decidida", CRITERIOS, index=pos, placeholder="Em branco",
+                                    help="Só para vagas decididas no tempo normal. Prorrogação e pênaltis já ficam em 'Decidido em'.",
+                                    key=f"mm_crit_{id_j}")
+            gols_vaga = consulta("""
+                SELECT g.id_gol, j.data, t.time, jt.nome, g.minuto, g.acrescimo, g.contra
+                FROM gols g
+                JOIN jogos j ON j.id_jogo = g.id_jogo
+                JOIN times t ON t.id_time = g.id_time
+                LEFT JOIN jogador_tecnico jt ON jt.id_jogador = g.id_jogador
+                WHERE g.id_time = ? AND g.id_jogo = ?
+                ORDER BY g.minuto, COALESCE(g.acrescimo, 0), g.id_gol""",
+                (int(atual["id_classificado"]), id_j))
+            rotulos = {}
+            for _, g in gols_vaga.iterrows():
+                minuto = "?" if pd.isna(g["minuto"]) else f"{int(g['minuto'])}" + (f"+{int(g['acrescimo'])}" if g["acrescimo"] else "")
+                autor = g["nome"] if pd.notna(g["nome"]) else "sem autor"
+                rotulos[f"{minuto}' {autor}{' (contra)' if g['contra'] else ''}"] = int(g["id_gol"])
+            ids = list(rotulos.values())
+            pos_gol = ids.index(int(atual["id_gol_classificacao"])) if pd.notna(atual["id_gol_classificacao"]) and int(atual["id_gol_classificacao"]) in ids else None
+            gol = st.selectbox(f"Gol que decidiu a vaga ({atual['classificado']})", list(rotulos), index=pos_gol,
+                               placeholder="Nenhum" if rotulos else "Nenhum gol do classificado cadastrado",
+                               help="O gol deste jogo que garantiu a vaga, mesmo que não tenha vencido o jogo. "
+                                    "Deixe em branco se o time já passava sem marcar.", key=f"mm_gol_{id_j}")
+            if st.button("Salvar mata-mata", type="primary", key="mm_salvar"):
+                executar("UPDATE jogos_mata_mata SET criterio = ?, id_gol_classificacao = ? WHERE id_jogo = ?",
+                         (criterio, rotulos.get(gol), id_j))
+                st.success("Mata-mata atualizado.")
 
     with t_esc:
         lj = jogos()
@@ -811,6 +875,10 @@ with aba_cadastros:
             decisao = c3.selectbox("Decidido em", ["", "Tempo Normal", "Prorrogação", "Pênaltis"], key="j_dec")
             escolhas = ["A definir"] + [t for t in [mandante, visitante] if t]
             classificado = c4.selectbox("Classificado", escolhas, key="j_class")
+            criterio = None
+            if decisao == "Tempo Normal":
+                criterio = st.selectbox("Como a vaga foi decidida", CRITERIOS, index=None, placeholder="Escolha o critério",
+                                        key="j_crit")
 
         if st.button("Salvar jogo", type="primary"):
             if not mandante or not visitante:
@@ -827,8 +895,9 @@ with aba_cadastros:
                     executar_varios("INSERT INTO presenca (id_jogo, id_pessoa) VALUES (?, ?)",
                                     [(novo, lp[p]) for p in presentes])
                 if mata:
-                    executar("INSERT INTO jogos_mata_mata VALUES (?, ?, ?, ?, ?)",
-                             (novo, fase or None, tipo_jogo, decisao or None, lt.get(classificado)))
+                    executar("""INSERT INTO jogos_mata_mata (id_jogo, fase, tipo_jogo, tipo_decisao, id_classificado, criterio)
+                                VALUES (?, ?, ?, ?, ?, ?)""",
+                             (novo, fase or None, tipo_jogo, decisao or None, lt.get(classificado), criterio))
                 st.success(f"Jogo salvo: {mandante} {gm} x {gv} {visitante} (id {novo})")
 
     with t_pres:

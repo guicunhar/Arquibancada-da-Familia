@@ -331,7 +331,8 @@ function passa(g) {
   if (F.periodo && periodo(g) !== F.periodo) return false;
   if (F.res.length) {
     const x = resultado(g);
-    if (!x || !F.res.includes(x)) return false;
+    const classificou = F.res.includes("C") && g.mm?.classif != null && g.mm.classif === F.ref && !!rel(g);
+    if (!classificou && (!x || !F.res.includes(x))) return false;
   }
   const precisaPlacar = [F.gpMin, F.gpMax, F.gcMin, F.gcMax, F.sdMin, F.sdMax].some(x => x != null);
   if (precisaPlacar) {
@@ -581,7 +582,7 @@ function chipsAtivos() {
   if (F.dias.length) add(`Dia: <b>${F.dias.join(", ")}</b>`, ["dias"]);
   if (F.dows.length) add(`<b>${F.dows.map(d => DIAS_C[d]).join(", ")}</b>`, ["dows"]);
   if (F.periodo) add(`Período: <b>${esc(F.periodo)}</b>`, ["periodo"]);
-  if (F.res.length) add(`Resultado: <b>${F.res.map(r => ({ V: "vitória", E: "empate", D: "derrota" }[r])).join(", ")}</b>`, ["res"]);
+  if (F.res.length) add(`Resultado: <b>${F.res.map(r => ({ V: "vitória", E: "empate", D: "derrota", C: "classificação no mata-mata" }[r])).join(" ou ")}</b>`, ["res"]);
   const faixa = (a, b) => a != null && b != null ? (a === b ? `${a}` : `${a} a ${b}`) : a != null ? `${a}+` : `até ${b}`;
   if (F.gpMin != null || F.gpMax != null) add(`Gols pró: <b>${faixa(F.gpMin, F.gpMax)}</b>`, ["gpMin", "gpMax"]);
   if (F.gcMin != null || F.gcMax != null) add(`Gols contra: <b>${faixa(F.gcMin, F.gcMax)}</b>`, ["gcMin", "gcMax"]);
@@ -612,18 +613,6 @@ function opcoesSelect(lista, atual, vazio) {
 }
 function marcas(chave, itens, cls = "") {
   return `<div class="marcas ${cls}">${itens.map(([v, t]) => `<button class="chip verde ${F[chave].includes(v) ? "on" : ""}" data-fm="${chave}" data-v="${v}">${esc(t)}</button>`).join("")}</div>`;
-}
-function resumoMulti(chave, itens, vazio) {
-  const sel = itens.filter(([v]) => F[chave].includes(v)).map(([, t]) => t);
-  if (!sel.length) return vazio;
-  if (sel.length <= 2) return sel.join(", ");
-  return sel.length + " selecionados";
-}
-function multi(chave, itens, vazio) {
-  return `<details class="multi" data-multi="${chave}" data-vazio="${esc(vazio)}">
-    <summary>${esc(resumoMulti(chave, itens, vazio))}</summary>
-    <div class="multi-lista">${itens.map(([v, t]) => `<label><input type="checkbox" data-fm="${chave}" data-v="${v}" data-t="${esc(t)}" ${F[chave].includes(v) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>
-  </details>`;
 }
 function numInput(chave, ph) {
   return `<input type="number" data-f="${chave}" data-tipo="num" placeholder="${ph}" value="${F[chave] ?? ""}">`;
@@ -658,7 +647,8 @@ function montarGaveta() {
   $("#gaveta-corpo").innerHTML = `
     <div class="grupo-f">
       <h4>Resultado <small>(do ${refN})</small></h4>
-      ${marcas("res", [["V", "Vitória"], ["E", "Empate"], ["D", "Derrota"]])}
+      ${marcas("res", [["V", "Vitória"], ["E", "Empate"], ["D", "Derrota"], ["C", "Classificou no mata-mata"]])}
+      <div class="dica">Marcar mais de um soma os jogos. Ex.: Vitória + Classificou = vitórias ou classificações, inclusive empates e derrotas que deram vaga.</div>
       <div class="par" style="margin-top:10px">
         <div class="campo">Gols pró (mín · máx)<div class="par">${numInput("gpMin", "mín")}${numInput("gpMax", "máx")}</div></div>
         <div class="campo">Gols contra (mín · máx)<div class="par">${numInput("gcMin", "mín")}${numInput("gcMax", "máx")}</div></div>
@@ -690,7 +680,7 @@ function montarGaveta() {
     </div>
     <div class="grupo-f">
       <h4>Competição</h4>
-      <div class="campo">Campeonato${multi("camps", camps, "todos")}</div>
+      <div class="campo">Campeonato</div>${marcas("camps", camps)}
       <div class="par" style="margin-top:10px">
         <div class="campo">Mata-mata<select data-f="mm">${opcoesSelect([["sim", "Só mata-mata"], ["nao", "Sem mata-mata"]], F.mm, "todos")}</select></div>
         <div class="campo">Fase<select data-f="fase">${opcoesSelect(fases, F.fase, "qualquer")}</select></div>
@@ -742,7 +732,6 @@ function depois(fn, ms = 250) {
 function ligarEventos() {
   document.addEventListener("click", e => {
     const t = e.target;
-    $$("details.multi[open]").forEach(d => { if (!d.contains(t)) d.open = false; });
     const fechaLb = t.closest("[data-fechar-lb]");
     if (fechaLb || t.id === "lightbox") { fecharLightbox(); return; }
     if (t.closest(".lb-ant")) { moverLb(-1); return; }
@@ -780,11 +769,6 @@ function ligarEventos() {
       const v = isNaN(+fm.dataset.v) ? fm.dataset.v : +fm.dataset.v;
       F[k] = F[k].includes(v) ? F[k].filter(x => x !== v) : [...F[k], v];
       fm.classList.toggle("on");
-      const md = fm.closest(".multi");
-      if (md) {
-        const itens = [...md.querySelectorAll("input")].map(i => [isNaN(+i.dataset.v) ? i.dataset.v : +i.dataset.v, i.dataset.t]);
-        md.querySelector("summary").textContent = resumoMulti(k, itens, md.dataset.vazio);
-      }
       aplicar();
       return;
     }

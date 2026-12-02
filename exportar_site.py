@@ -49,9 +49,10 @@ def exportar():
         "campeonatos": linhas(con, "SELECT id_campeonato, campeonato FROM campeonatos"),
         "arbitros": linhas(con, "SELECT id_arbitro, nome FROM arbitros"),
         "jogos": linhas(con, """SELECT id_jogo, data, horario, id_mandante, gols_mandante, gols_visitante,
-                                id_visitante, id_estadio, id_campeonato, id_arbitro, publico, historico, observacao
+                                id_visitante, id_estadio, id_campeonato, id_arbitro, publico, historico, observacao, video
                                 FROM jogos ORDER BY data, horario"""),
-        "mata_mata": linhas(con, "SELECT id_jogo, fase, tipo_jogo, tipo_decisao, id_classificado FROM jogos_mata_mata"),
+        "mata_mata": linhas(con, """SELECT id_jogo, fase, tipo_jogo, tipo_decisao, id_classificado, criterio, id_gol_classificacao
+                                     FROM jogos_mata_mata"""),
         "jogadores": linhas(con, """SELECT id_jogador, nome, data_nascimento, historico, foto, descricao
                                     FROM jogador_tecnico
                                     WHERE historico = 1
@@ -60,7 +61,7 @@ def exportar():
                                        OR id_jogador IN (SELECT id_jogador FROM gols)"""),
         "escalacoes": [[j, t, ids] for (j, t), ids in escalacoes.items()],
         "tecnicos": linhas(con, "SELECT id_jogo, id_jogador, id_time FROM tecnico_jogo"),
-        "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo FROM gols
+        "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo, id_gol FROM gols
                                ORDER BY id_jogo, minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol"""),
         "presenca": linhas(con, "SELECT id_jogo, id_pessoa FROM presenca"),
         "fotos": fotos,
