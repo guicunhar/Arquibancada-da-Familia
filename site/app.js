@@ -613,6 +613,18 @@ function opcoesSelect(lista, atual, vazio) {
 function marcas(chave, itens, cls = "") {
   return `<div class="marcas ${cls}">${itens.map(([v, t]) => `<button class="chip verde ${F[chave].includes(v) ? "on" : ""}" data-fm="${chave}" data-v="${v}">${esc(t)}</button>`).join("")}</div>`;
 }
+function resumoMulti(chave, itens, vazio) {
+  const sel = itens.filter(([v]) => F[chave].includes(v)).map(([, t]) => t);
+  if (!sel.length) return vazio;
+  if (sel.length <= 2) return sel.join(", ");
+  return sel.length + " selecionados";
+}
+function multi(chave, itens, vazio) {
+  return `<details class="multi" data-multi="${chave}" data-vazio="${esc(vazio)}">
+    <summary>${esc(resumoMulti(chave, itens, vazio))}</summary>
+    <div class="multi-lista">${itens.map(([v, t]) => `<label><input type="checkbox" data-fm="${chave}" data-v="${v}" data-t="${esc(t)}" ${F[chave].includes(v) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>
+  </details>`;
+}
 function numInput(chave, ph) {
   return `<input type="number" data-f="${chave}" data-tipo="num" placeholder="${ph}" value="${F[chave] ?? ""}">`;
 }
@@ -678,7 +690,7 @@ function montarGaveta() {
     </div>
     <div class="grupo-f">
       <h4>Competição</h4>
-      <div class="campo">Campeonato</div>${marcas("camps", camps)}
+      <div class="campo">Campeonato${multi("camps", camps, "todos")}</div>
       <div class="par" style="margin-top:10px">
         <div class="campo">Mata-mata<select data-f="mm">${opcoesSelect([["sim", "Só mata-mata"], ["nao", "Sem mata-mata"]], F.mm, "todos")}</select></div>
         <div class="campo">Fase<select data-f="fase">${opcoesSelect(fases, F.fase, "qualquer")}</select></div>
@@ -730,6 +742,7 @@ function depois(fn, ms = 250) {
 function ligarEventos() {
   document.addEventListener("click", e => {
     const t = e.target;
+    $$("details.multi[open]").forEach(d => { if (!d.contains(t)) d.open = false; });
     const fechaLb = t.closest("[data-fechar-lb]");
     if (fechaLb || t.id === "lightbox") { fecharLightbox(); return; }
     if (t.closest(".lb-ant")) { moverLb(-1); return; }
@@ -767,6 +780,11 @@ function ligarEventos() {
       const v = isNaN(+fm.dataset.v) ? fm.dataset.v : +fm.dataset.v;
       F[k] = F[k].includes(v) ? F[k].filter(x => x !== v) : [...F[k], v];
       fm.classList.toggle("on");
+      const md = fm.closest(".multi");
+      if (md) {
+        const itens = [...md.querySelectorAll("input")].map(i => [isNaN(+i.dataset.v) ? i.dataset.v : +i.dataset.v, i.dataset.t]);
+        md.querySelector("summary").textContent = resumoMulti(k, itens, md.dataset.vazio);
+      }
       aplicar();
       return;
     }
