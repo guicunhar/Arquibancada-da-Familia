@@ -1892,7 +1892,21 @@ async function desenharLembranca(g) {
     ctx.beginPath();
     ctx.rect(0, 0, W, FH);
     ctx.clip();
-    ctx.drawImage(img, (W - w) / 2, (FH - h) * 0.3, w, h);
+    if (img.naturalHeight > img.naturalWidth) {
+      if (typeof ctx.filter === "string") {
+        ctx.filter = "blur(40px)";
+        ctx.drawImage(img, (W - w * 1.2) / 2, (FH - h * 1.2) / 2, w * 1.2, h * 1.2);
+        ctx.filter = "none";
+        ctx.fillStyle = "rgba(0, 0, 0, .35)";
+      } else {
+        ctx.fillStyle = "#0e4b33";
+      }
+      ctx.fillRect(0, 0, W, FH);
+      const w2 = img.naturalWidth * FH / img.naturalHeight;
+      ctx.drawImage(img, (W - w2) / 2, 0, w2, FH);
+    } else {
+      ctx.drawImage(img, (W - w) / 2, (FH - h) * 0.3, w, h);
+    }
     ctx.restore();
   } else {
     ctx.fillStyle = "#0e4b33";
