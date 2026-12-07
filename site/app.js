@@ -17,6 +17,7 @@ const MESES_C = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", 
 const ICO = {
   foto: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   filtro: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  baixar: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   play: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   busca: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>'
 };
@@ -801,6 +802,10 @@ function ligarEventos() {
       irPara(aplicarEl.dataset.aba || "jogos");
       return;
     }
+    const capaB = t.closest("[data-capa]");
+    if (capaB) { e.stopPropagation(); trocarCapa(+capaB.dataset.capa, +capaB.dataset.passo); return; }
+    const expB = t.closest("[data-exportar]");
+    if (expB) { e.stopPropagation(); exportarLembrancas(expB.dataset.exportar.split(",").map(Number), expB); return; }
     const foto = t.closest("[data-foto]");
     if (foto) {
       const ids = (foto.dataset.lista || foto.dataset.foto).split(",").map(Number);
@@ -1820,6 +1825,171 @@ function renderHall() {
     </div>`;
 }
 
+let CAPAS = {};
+try { CAPAS = JSON.parse(localStorage.getItem("capas") || "{}"); } catch (e) { CAPAS = {}; }
+function capaDe(g) {
+  return g.fotos.find(f => f.id === CAPAS[g.id]) || g.fotos[0];
+}
+function trocarCapa(id, passo) {
+  const g = JOGO.get(id);
+  const i = g.fotos.indexOf(capaDe(g));
+  CAPAS[id] = g.fotos[(i + passo + g.fotos.length) % g.fotos.length].id;
+  try { localStorage.setItem("capas", JSON.stringify(CAPAS)); } catch (e) { }
+  renderAba();
+}
+
+function carregarImg(drive) {
+  return new Promise(res => {
+    const i = new Image();
+    i.crossOrigin = "anonymous";
+    i.onload = () => res(i);
+    i.onerror = () => res(null);
+    i.src = `https://lh3.googleusercontent.com/d/${drive}=w1600`;
+  });
+}
+
+function quebrar(ctx, txt, larg) {
+  const pal = txt.split(" ");
+  const linhas = [];
+  let atual = "";
+  for (const p of pal) {
+    const t = atual ? atual + " " + p : p;
+    if (ctx.measureText(t).width > larg && atual) { linhas.push(atual); atual = p; }
+    else atual = t;
+  }
+  if (atual) linhas.push(atual);
+  return linhas;
+}
+
+function escreverLinhas(ctx, txt, x, y, larg, alt, max) {
+  let linhas = quebrar(ctx, txt, larg);
+  if (linhas.length > max) {
+    linhas = linhas.slice(0, max);
+    let u = linhas[max - 1];
+    while (ctx.measureText(u + "…").width > larg && u.length) u = u.slice(0, -1);
+    linhas[max - 1] = u + "…";
+  }
+  linhas.forEach((l, i) => ctx.fillText(l, x, y + i * alt));
+  return y + linhas.length * alt;
+}
+
+async function desenharLembranca(g) {
+  await document.fonts.ready;
+  const W = 1080, H = 1350, FH = 720, M = 64;
+  const fonte = (peso, tam) => `${peso} ${tam}px "Schibsted Grotesk", system-ui, sans-serif`;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+
+  const capa = g.fotos.length ? capaDe(g) : null;
+  const img = capa ? await carregarImg(capa.drive) : null;
+  if (img) {
+    const esc2 = Math.max(W / img.naturalWidth, FH / img.naturalHeight);
+    const w = img.naturalWidth * esc2, h = img.naturalHeight * esc2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, FH);
+    ctx.clip();
+    ctx.drawImage(img, (W - w) / 2, (FH - h) * 0.3, w, h);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "#0e4b33";
+    ctx.fillRect(0, 0, W, FH);
+    const cores = ["#8c1d3f", "#ffffff", "#3fa877"];
+    cores.forEach((cor, i) => { ctx.fillStyle = cor; ctx.fillRect(W / 2 - 99 + i * 66, FH / 2 - 72, 66, 144); });
+  }
+
+  const anos = new Date().getFullYear() - g.ano;
+  let y = FH + 78;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#8c1d3f";
+  ctx.font = fonte(600, 30);
+  ctx.fillText(`Há ${anos} ano${anos === 1 ? "" : "s"} · ${DIAS[g.dow]}, ${dataJogo(g)}`, M, y);
+
+  y += 84;
+  let tam = 64;
+  const placar = `${nt(g.m)}  ${num(g.gm)} × ${num(g.gv)}  ${nt(g.v)}`;
+  ctx.font = fonte(800, tam);
+  while (ctx.measureText(placar).width > W - 2 * M && tam > 36) { tam -= 2; ctx.font = fonte(800, tam); }
+  const p1 = `${nt(g.m)}  `, p2 = `${num(g.gm)} × ${num(g.gv)}`, p3 = `  ${nt(g.v)}`;
+  let x = M;
+  ctx.fillStyle = "#15201b"; ctx.fillText(p1, x, y); x += ctx.measureText(p1).width;
+  ctx.fillStyle = "#8c1d3f"; ctx.fillText(p2, x, y); x += ctx.measureText(p2).width;
+  ctx.fillStyle = "#15201b"; ctx.fillText(p3, x, y);
+
+  y += 58;
+  ctx.fillStyle = "#66706b";
+  ctx.font = fonte(400, 29);
+  const meta = [g.camp, g.mm?.fase, g.est ? g.est.curto + (g.est.cidade ? ", " + g.est.cidade.cidade : "") : "", g.pub ? milhar(g.pub) + " pessoas" : ""].filter(Boolean).join(" · ");
+  y = escreverLinhas(ctx, meta, M, y, W - 2 * M, 40, 2);
+  if (notaPenaltis(g)) y = escreverLinhas(ctx, "Classificado: " + notaPenaltis(g), M, y, W - 2 * M, 40, 1);
+
+  const gols = g.gols.filter(z => z.jog).map(z => `${nomeJog(z.jog)} ${fmtMin(z)}${z.contra ? " (contra)" : ""}`);
+  if (gols.length) {
+    y += 14;
+    ctx.fillStyle = "#15201b";
+    ctx.font = fonte(400, 29);
+    y = escreverLinhas(ctx, "Gols: " + gols.join(", "), M, y, W - 2 * M, 40, 3);
+  }
+
+  const fam = familiaresNoJogo(g).map(nomePessoa);
+  if (fam.length) {
+    y += 14;
+    ctx.fillStyle = "#0e4b33";
+    ctx.font = fonte(600, 29);
+    escreverLinhas(ctx, "Na arquibancada: " + fam.join(", "), M, y, W - 2 * M, 40, Math.max(1, Math.floor((H - 110 - y) / 40)));
+  }
+
+  const cores = ["#8c1d3f", "#ffffff", "#3fa877"];
+  ctx.fillStyle = "#0e4b33";
+  ctx.fillRect(0, H - 76, W, 76);
+  cores.forEach((cor, i) => { ctx.fillStyle = cor; ctx.fillRect(M + i * 12, H - 52, 10, 28); });
+  ctx.fillStyle = "#ffffff";
+  ctx.font = fonte(800, 28);
+  ctx.fillText("Arquibancada da Família", M + 52, H - 28);
+
+  return { blob: await new Promise(r => c.toBlob(r, "image/png")), semFoto: capa && !img };
+}
+
+function nomeArquivo(g) {
+  const s = t => t.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+  return `lembranca_${g.ano}-${pad(g.mes)}-${pad(g.dia)}_${s(nt(g.m))}-x-${s(nt(g.v))}.png`;
+}
+
+async function exportarLembrancas(ids, botao) {
+  const txt = botao.innerHTML;
+  botao.disabled = true;
+  botao.textContent = "Gerando...";
+  const arquivos = [];
+  let falhas = 0;
+  for (const id of ids) {
+    const g = JOGO.get(id);
+    const r = await desenharLembranca(g);
+    if (r.semFoto) falhas++;
+    arquivos.push(new File([r.blob], nomeArquivo(g), { type: "image/png" }));
+  }
+  botao.disabled = false;
+  botao.innerHTML = txt;
+  const celular = matchMedia("(pointer: coarse)").matches;
+  if (celular && navigator.canShare && navigator.canShare({ files: arquivos })) {
+    try { await navigator.share({ files: arquivos }); } catch (e) { }
+  } else {
+    for (const f of arquivos) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(f);
+      a.download = f.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      await new Promise(r => setTimeout(r, 400));
+    }
+  }
+  if (falhas) alert(falhas === 1 ? "A foto não carregou, então a imagem saiu sem ela." : `${falhas} fotos não carregaram, então essas imagens saíram sem foto.`);
+}
+
 function renderLembrancas() {
   const hoje = new Date();
   const d = hoje.getDate(), m = hoje.getMonth() + 1, a = hoje.getFullYear();
@@ -1838,9 +2008,11 @@ function renderLembrancas() {
     const anos = a - g.ano;
     const fam = familiaresNoJogo(g);
     const fotosIds = g.fotos.map(f => f.id).join(",");
+    const capa = g.fotos.length ? capaDe(g) : null;
+    const outras = g.fotos.filter(f => f !== capa);
     const gols = g.gols.filter(x => x.jog).map(x => `${nomeJog(x.jog)} ${fmtMin(x)}${x.contra ? " (contra)" : ""}`);
     return `<div class="cartao lembranca" data-jogo="${g.id}">
-      <div class="foto-grande ${g.fotos.length ? "" : "sem"}" ${g.fotos.length ? `data-foto="${g.fotos[0].id}" data-lista="${fotosIds}"` : ""}>${g.fotos.length ? imgDrive(g.fotos[0].drive, 1000) : ""}</div>
+      <div class="foto-grande ${capa ? "" : "sem"}" ${capa ? `data-foto="${capa.id}" data-lista="${fotosIds}"` : ""}>${capa ? imgDrive(capa.drive, 1000) : ""}${g.fotos.length > 1 ? `<button class="troca-foto ant" data-capa="${g.id}" data-passo="-1" title="Foto anterior">‹</button><button class="troca-foto prox" data-capa="${g.id}" data-passo="1" title="Próxima foto">›</button><span class="conta-foto">${g.fotos.indexOf(capa) + 1}/${g.fotos.length}</span>` : ""}</div>
       <div class="texto">
         <div class="ha-anos">Há ${anos} ano${anos === 1 ? "" : "s"} · ${DIAS[g.dow]}, ${dataJogo(g)}</div>
         <div class="placar-grande">${esc(nt(g.m))}<span class="g">${num(g.gm)} × ${num(g.gv)}</span>${esc(nt(g.v))}</div>
@@ -1850,7 +2022,8 @@ function renderLembrancas() {
         ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
         ${g.obs ? `<div class="obs">${linkificar(g.obs)}</div>` : ""}
         <div class="pessoas-lista">${fam.map(p => `<span class="chip" style="cursor:default">${ini(p)} ${esc(nomePessoa(p))}</span>`).join("")}</div>
-        ${g.fotos.length > 1 ? `<div class="miniaturas">${g.fotos.slice(1, 7).map(f => `<span data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 200)}</span>`).join("")}${g.fotos.length > 7 ? `<span class="meta" style="align-self:center">+${g.fotos.length - 7}</span>` : ""}</div>` : ""}
+        ${outras.length ? `<div class="miniaturas">${outras.slice(0, 6).map(f => `<span data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 200)}</span>`).join("")}${outras.length > 6 ? `<span class="meta" style="align-self:center">+${outras.length - 6}</span>` : ""}</div>` : ""}
+        <div><button class="btn" data-exportar="${g.id}">${ICO.baixar} Exportar lembrança</button></div>
       </div>
     </div>`;
   };
@@ -1863,7 +2036,7 @@ function renderLembrancas() {
         <p class="totais">${JOGOS.length} jogos em ${estsTodos.size} estádios desde ${JOGOS[0]?.ano ?? ""}, com ${S.fotos.size} fotos.${ultimo ? ` Último jogo: <a data-jogo="${ultimo.id}">${placarCurto(ultimo)}</a>, em ${dataJogo(ultimo)}.` : ""}</p>
       </div>
     </section>
-    ${doDia.length ? `<div class="secao"><h2>Lembranças de hoje</h2><div class="grade" style="gap:18px">${doDia.map(memoria).join("")}</div></div>` : ""}
+    ${doDia.length ? `<div class="secao"><h2>Lembranças de hoje${doDia.length > 1 ? ` <button class="btn" data-exportar="${doDia.map(g => g.id).join(",")}" style="margin-left:auto">${ICO.baixar} Exportar todas</button>` : ""}</h2><div class="grade" style="gap:18px">${doDia.map(memoria).join("")}</div></div>` : ""}
     ${proximas.length ? `<div class="secao"><h2>Próximas lembranças</h2><div class="grade g2">${proximas.map(p => `
       <div class="cartao pad"><div class="ha-anos">${p.k === 1 ? "Amanhã" : `Em ${p.k} dias`} · ${p.dt.getDate()} de ${MESES[p.dt.getMonth()]}</div>
         <div class="lista-jogos" style="margin-top:8px">${p.js.map(linhaMini).join("")}</div></div>`).join("")}</div></div>` : ""}`;

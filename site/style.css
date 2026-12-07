@@ -423,3 +423,9 @@ table.tab.compacta td:nth-child(2) { min-width: 0; }
 .multi-lista label { display: flex; align-items: center; gap: 8px; padding: 5px 10px; cursor: pointer; font-weight: 400; }
 .multi-lista label:hover { background: var(--linha-2); }
 .multi-lista input { accent-color: var(--verde); }
+
+.troca-foto { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .45); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; z-index: 2; display: flex; align-items: center; justify-content: center; padding-bottom: 3px; }
+.troca-foto:hover { background: rgba(0, 0, 0, .7); }
+.troca-foto.ant { left: 12px; }
+.troca-foto.prox { right: 12px; }
+.conta-foto { position: absolute; bottom: 12px; right: 12px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 13px; padding: 2px 9px; border-radius: 999px; z-index: 2; }
