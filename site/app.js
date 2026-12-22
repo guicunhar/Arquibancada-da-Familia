@@ -1225,7 +1225,8 @@ function renderEstat() {
           : listaVED(agrupar(lista, g => rel(g).adv), k => esc(nt(k)), k => aplicarAttr(patchEst({ escopo: "time", time: k })), false))}
         ${bloco("Estádios", listaVED(agrupar(lista, g => g.est?.id), k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), total))}
         ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
-        ${bloco("Cidades", listaVED(agrupar(lista, g => g.est?.cidade?.id), k => esc(cidadeTxt(S.cidades.get(k))), k => aplicarAttr(patchEst({ cidade: k })), total))}
+        ${bloco("Cidades dos estádios", listaVED(agrupar(lista, g => g.est?.cidade?.id), k => esc(cidadeTxt(S.cidades.get(k))), k => aplicarAttr(patchEst({ cidade: k })), total))}
+        ${bloco(total ? "Cidades dos times" : "Cidades dos adversários", listaVED(agrupar(lista, g => total ? [...new Set([S.times.get(g.m)?.cidade?.id, S.times.get(g.v)?.cidade?.id].filter(x => x != null))] : S.times.get(rel(g).adv)?.cidade?.id ?? null), k => esc(cidadeTxt(S.cidades.get(k))), null, total))}
       </div>`],
     ["calendario", "Calendário", () => `
       <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
