@@ -853,6 +853,7 @@ function ligarEventos() {
     if (gr) { estado.granMin = gr.dataset.gran; renderAba(); return; }
     const lado = t.closest("[data-lado]");
     if (lado) { estado.lado = lado.dataset.lado; renderAba(); return; }
+    if (t.closest("[data-gallimpar]")) { estado.galPessoas = []; renderAba(); return; }
     const gp = t.closest("[data-galpessoa]");
     if (gp) {
       const id = +gp.dataset.galpessoa;
@@ -868,6 +869,12 @@ function ligarEventos() {
     if (t.id === "sel-time") { F.time = t.value ? +t.value : null; F.ref = F.time ?? FLU; aplicar(); return; }
     if (t.id === "sel-ref") { F.ref = t.value ? +t.value : FLU; aplicar(); return; }
     if (t.id === "sel-dim") { estado.dim = t.value; estado.expOrd = { col: null, asc: false }; renderExplorador(); return; }
+    if (t.id === "gal-fam" || t.id === "gal-outros") {
+      const id = +t.value;
+      if (id && !estado.galPessoas.includes(id)) estado.galPessoas = [...estado.galPessoas, id];
+      renderAba();
+      return;
+    }
     if (t.id === "gal-jogo") { estado.galJogo = t.value; renderAba(); return; }
     if (t.id === "gal-ano") { estado.galAno = t.value; renderAba(); return; }
     if (t.id === "sel-hall") { estado.hall = t.value; renderAba(); return; }
@@ -1759,7 +1766,11 @@ function renderGaleria() {
   $("#conteudo").innerHTML = `
     <div class="cabeca"><div><h1>Galeria</h1><p>${fotos.length} de ${todas.length} fotos</p></div></div>
     <div class="cartao pad" style="margin-bottom:16px;display:flex;flex-direction:column;gap:10px">
-      <div class="linha-filtro"><span class="rotulo-mini">Quem está na foto</span>${pessoasComFoto.map(p => `<button class="chip ${estado.galPessoas.includes(p.id) ? "on" : ""}" data-galpessoa="${p.id}">${esc(p.nome)}</button>`).join("")}</div>
+      <div class="linha-filtro"><span class="rotulo-mini">Quem está na foto</span>
+        <select id="gal-fam"><option value="">Família…</option>${pessoasComFoto.filter(p => p.familia && !estado.galPessoas.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>
+        <select id="gal-outros"><option value="">Outras pessoas…</option>${pessoasComFoto.filter(p => !p.familia && !estado.galPessoas.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>
+        ${estado.galPessoas.map(id => `<button class="chip chip-ativo" data-galpessoa="${id}" title="Tirar do filtro">${esc(nomePessoa(id))} <span class="x">×</span></button>`).join("")}
+        ${estado.galPessoas.length > 1 ? `<button class="btn-link" data-gallimpar>limpar</button>` : ""}</div>
       <div class="linha-filtro"><span class="rotulo-mini">Jogo</span><select id="gal-jogo" style="max-width:420px"><option value="">todos os jogos</option>${jogosComFoto.map(g => `<option value="${g.id}" ${+estado.galJogo === g.id ? "selected" : ""}>${dataJogo(g)} · ${placarCurto(g)} (${g.fotos.length})</option>`).join("")}</select>
       <span class="rotulo-mini" style="margin-left:10px">Ano</span><select id="gal-ano"><option value="">todos</option>${anos.map(a => `<option ${+estado.galAno === a ? "selected" : ""}>${a}</option>`).join("")}</select>
       ${estado.galPessoas.length > 1 ? `<span class="meta">mostrando fotos com todas as pessoas escolhidas juntas</span>` : ""}</div>
