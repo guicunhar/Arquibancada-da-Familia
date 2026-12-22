@@ -40,6 +40,7 @@ function filtrosPadrao() {
     pessoas: [], modo: "todas", escopo: "todos", time: null, ref: FLU,
     camps: [], mm: "", fase: "", penaltis: false, finais: false, classif: "", criterio: "",
     estadio: null, cidade: null, pais: "", mando: "",
+    estadios: [], cidades: [], paises: [], arbitros: [], advs: [], advCidades: [], advLocais: [],
     anoDe: null, anoAte: null, meses: [], dias: [], dows: [], periodo: "",
     res: [], gpMin: null, gpMax: null, gcMin: null, gcMax: null, sdMin: null, sdMax: null, tgMin: null, tgMax: null,
     golLado: "qualquer", minDe: null, minAte: null, perGol: "", golDec: "", virada: false, saiuAtras: false, sofreuVirada: false,
@@ -319,6 +320,16 @@ function textoJogo(g, em = F.buscaEm || "") {
   return textoCache.get(chave);
 }
 
+function advsDe(g) {
+  const r = rel(g);
+  return r ? [r.adv] : [g.m, g.v];
+}
+function localTime(id) {
+  const c = S.times.get(id)?.cidade;
+  if (!c) return null;
+  return c.pais && c.pais !== "Brasil" ? c.pais : (c.estado || null);
+}
+
 function passa(g) {
   if (F.pessoas.length) {
     if (F.modo === "todas" && !F.pessoas.every(p => g.pres.has(p))) return false;
@@ -345,6 +356,16 @@ function passa(g) {
     if (F.classif === "nao" && g.mm.classif === F.ref) return false;
   }
   if (F.estadio != null && g.est?.id !== F.estadio) return false;
+  if (F.estadios?.length && !F.estadios.includes(g.est?.id)) return false;
+  if (F.cidades?.length && !F.cidades.includes(g.est?.cidade?.id)) return false;
+  if (F.paises?.length && !F.paises.includes(g.est?.cidade?.pais)) return false;
+  if (F.arbitros?.length && !F.arbitros.includes(g.arb)) return false;
+  if (F.advs?.length || F.advCidades?.length || F.advLocais?.length) {
+    const av = advsDe(g);
+    if (F.advs?.length && !av.some(x => F.advs.includes(x))) return false;
+    if (F.advCidades?.length && !av.some(x => F.advCidades.includes(S.times.get(x)?.cidade?.id))) return false;
+    if (F.advLocais?.length && !av.some(x => F.advLocais.includes(localTime(x)))) return false;
+  }
   if (F.cidade != null && g.est?.cidade?.id !== F.cidade) return false;
   if (F.pais && g.est?.cidade?.pais !== F.pais) return false;
   if (F.mando && (!r || (F.mando === "casa" ? r.lado !== "M" : r.lado !== "V"))) return false;
@@ -669,6 +690,14 @@ function chipsAtivos() {
   if (F.artilheiro != null) add(`Gol de: <b>${esc(nomeJog(F.artilheiro))}</b>`, ["artilheiro"]);
   if (F.tecnico != null) add(`Técnico: <b>${esc(nomeJog(F.tecnico))}</b>`, ["tecnico"]);
   if (F.arbitro != null) add(`Árbitro: <b>${esc(S.arbs.get(F.arbitro))}</b>`, ["arbitro"]);
+  const lst = (arr, fn) => arr.map(fn).map(x => esc(x)).join(", ");
+  if (F.estadios?.length) add(`Estádio: <b>${lst(F.estadios, k => S.estadios.get(k)?.curto)}</b>`, ["estadios"]);
+  if (F.cidades?.length) add(`Cidade: <b>${lst(F.cidades, k => S.cidades.get(k)?.cidade)}</b>`, ["cidades"]);
+  if (F.paises?.length) add(`País: <b>${lst(F.paises, k => k)}</b>`, ["paises"]);
+  if (F.arbitros?.length) add(`Árbitro: <b>${lst(F.arbitros, k => S.arbs.get(k))}</b>`, ["arbitros"]);
+  if (F.advs?.length) add(`Adversário: <b>${lst(F.advs, nt)}</b>`, ["advs"]);
+  if (F.advCidades?.length) add(`Cidade do adversário: <b>${lst(F.advCidades, k => S.cidades.get(k)?.cidade)}</b>`, ["advCidades"]);
+  if (F.advLocais?.length) add(`Local do adversário: <b>${lst(F.advLocais, k => k)}</b>`, ["advLocais"]);
   if (F.historico) add("<b>★ Históricos</b>", ["historico"]);
   if (F.comFotos) add("<b>Com fotos</b>", ["comFotos"]);
   if (F.pubMin != null) add(`Público: <b>${milhar(F.pubMin)}+</b>`, ["pubMin"]);
@@ -704,6 +733,21 @@ function inputJog(chave, ph, dl = "dl-jogadores") {
   return `<input type="search" list="${dl}" data-fj="${chave}" placeholder="${ph}" value="${esc(v)}">`;
 }
 
+function multiSel(chave, opcoes, ph) {
+  const sel = F[chave] || [];
+  const nome = v => (opcoes.find(o => o[0] === v) || [v, v])[1];
+  const tipo = opcoes.length && typeof opcoes[0][0] === "number" ? "num" : "str";
+  return `<select data-fadd="${chave}" data-tipo="${tipo}"><option value="">${ph}</option>${opcoes.filter(([v]) => !sel.includes(v)).map(([v, txt]) => `<option value="${esc(v)}">${esc(txt)}</option>`).join("")}</select>
+    ${sel.length ? `<div class="marcas" style="margin-top:6px">${sel.map(v => `<button class="chip chip-ativo" data-frem="${chave}" data-v="${esc(v)}" data-tipo="${tipo}">${esc(nome(v))} <span class="x">×</span></button>`).join("")}</div>` : ""}`;
+}
+
+function remontarGaveta() {
+  const corpo = $("#gaveta-corpo");
+  const topo = corpo ? corpo.scrollTop : 0;
+  montarGaveta();
+  if (corpo) corpo.scrollTop = topo;
+}
+
 function montarGaveta() {
   const usados = (fn) => [...new Set(JOGOS.map(fn).filter(x => x != null && x !== ""))];
   const camps = usados(g => g.campId).map(id => [id, S.camps.get(id)]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
@@ -713,6 +757,19 @@ function montarGaveta() {
   const fases = usados(g => g.mm?.fase).sort().map(p => [p, p]);
   const arbs = usados(g => g.arb).map(id => [id, S.arbs.get(id)]).sort((a, b) => (a[1] || "").localeCompare(b[1] || "", "pt-BR"));
   const times = timesComJogos().map(t => [t.id, t.nome]);
+  const ordTxt = arr => arr.sort((a, b) => String(a[1]).localeCompare(String(b[1]), "pt-BR"));
+  const advIds = new Set();
+  JOGOS.forEach(g => advsDe(g).forEach(x => advIds.add(x)));
+  const advOpc = ordTxt([...advIds].map(id => [id, nt(id)]));
+  const advCids = ordTxt([...new Set([...advIds].map(id => S.times.get(id)?.cidade?.id).filter(x => x != null))].map(id => [id, cidadeTxt(S.cidades.get(id))]));
+  const advLocs = ordTxt([...new Set([...advIds].map(localTime).filter(Boolean))].map(k => [k, k]));
+  for (const [um, varios] of [["estadio", "estadios"], ["cidade", "cidades"], ["pais", "paises"], ["arbitro", "arbitros"]]) {
+    if (!Array.isArray(F[varios])) F[varios] = [];
+    if (F[um] != null && F[um] !== "") {
+      if (!F[varios].includes(F[um])) F[varios] = [...F[varios], F[um]];
+      F[um] = um === "pais" ? "" : null;
+    }
+  }
   if (!$("#dl-tecnicos")) {
     const ids = new Set();
     JOGOS.forEach(g => g.tecs.forEach(x => ids.add(x)));
@@ -771,18 +828,22 @@ function montarGaveta() {
     </div>
     <div class="grupo-f">
       <h4>Onde</h4>
-      <div class="campo">Estádio<select data-f="estadio" data-tipo="num">${opcoesSelect(ests, F.estadio, "qualquer")}</select></div>
-      <div class="campo">Cidade<select data-f="cidade" data-tipo="num">${opcoesSelect(cids, F.cidade, "qualquer")}</select></div>
-      <div class="par">
-        <div class="campo">País<select data-f="pais">${opcoesSelect(paises, F.pais, "qualquer")}</select></div>
-        <div class="campo">Mando do ${refN}<select data-f="mando">${opcoesSelect([["casa", "Mandante"], ["fora", "Visitante"]], F.mando, "qualquer")}</select></div>
-      </div>
+      <div class="campo">Estádios${multiSel("estadios", ests, "adicionar estádio")}</div>
+      <div class="campo">Cidades do estádio${multiSel("cidades", cids, "adicionar cidade")}</div>
+      <div class="campo">Países${multiSel("paises", paises, "adicionar país")}</div>
+      <div class="campo">Mando do ${refN}<select data-f="mando">${opcoesSelect([["casa", "Mandante"], ["fora", "Visitante"]], F.mando, "qualquer")}</select></div>
+    </div>
+    <div class="grupo-f">
+      <h4>Adversário <small>— nos jogos sem o ${refN}, vale qualquer um dos dois times</small></h4>
+      <div class="campo">Times${multiSel("advs", advOpc, "adicionar time")}</div>
+      <div class="campo">Cidade do adversário${multiSel("advCidades", advCids, "adicionar cidade")}</div>
+      <div class="campo">Estado ou país do adversário${multiSel("advLocais", advLocs, "adicionar estado ou país")}</div>
     </div>
     <div class="grupo-f">
       <h4>Em campo</h4>
       <div class="campo">Jogador em campo${inputJog("jogador", "digite o nome do jogador")}</div>
       <div class="campo">Técnico${inputJog("tecnico", "digite o nome do técnico", "dl-tecnicos")}</div>
-      <div class="campo">Árbitro<select data-f="arbitro" data-tipo="num">${opcoesSelect(arbs, F.arbitro, "qualquer")}</select></div>
+      <div class="campo">Árbitros${multiSel("arbitros", arbs, "adicionar árbitro")}</div>
     </div>
     <div class="grupo-f">
       <h4>Outros</h4>
@@ -841,6 +902,15 @@ function ligarEventos() {
       const item = $("#barra-filtros")._ativos[+tirar.dataset.tirar];
       item[1].forEach(k => F[k] = P[k]);
       aplicar();
+      return;
+    }
+    const frem = t.closest("[data-frem]");
+    if (frem) {
+      const k = frem.dataset.frem;
+      const v = frem.dataset.tipo === "num" ? +frem.dataset.v : frem.dataset.v;
+      F[k] = (F[k] || []).filter(x => x !== v);
+      aplicar();
+      remontarGaveta();
       return;
     }
     const fm = t.closest("[data-fm]");
@@ -931,6 +1001,16 @@ function ligarEventos() {
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.id === "sel-modo") { F.modo = t.value; aplicar(); return; }
+    if (t.dataset.fadd) {
+      const k = t.dataset.fadd;
+      if (t.value !== "") {
+        const v = t.dataset.tipo === "num" ? +t.value : t.value;
+        if (!(F[k] || []).includes(v)) F[k] = [...(F[k] || []), v];
+      }
+      aplicar();
+      remontarGaveta();
+      return;
+    }
     if (t.id === "busca-em") { F.buscaEm = t.value; aplicar(); const b = $("#busca"); if (b) b.focus(); return; }
     if (t.id === "sel-time") { F.time = t.value ? +t.value : null; F.ref = F.time ?? FLU; aplicar(); return; }
     if (t.id === "sel-ref") { F.ref = t.value ? +t.value : FLU; aplicar(); return; }
