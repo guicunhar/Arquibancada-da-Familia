@@ -30,7 +30,7 @@ let FLU = null;
 let FAMILIA = [];
 let GERADO = "";
 let F = null;
-const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "", outroTime: false, granMin: "5" };
+const estado = { aba: "lembrancas", ordem: "desc", dim: "dia", expOrd: { col: null, asc: false }, lado: "todos", galPessoas: [], galJogo: "", galAno: "", hall: "", outroTime: false, granMin: "5", estAba: "resumo" };
 let rotuloParaJogador = new Map();
 let lbLista = [];
 let lbIdx = 0;
@@ -399,6 +399,7 @@ function lerHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   const aba = p.get("aba") || "lembrancas";
   estado.aba = ABAS[aba] ? aba : "lembrancas";
+  estado.estAba = p.get("sub") || "resumo";
   const f = p.get("f");
   F = filtrosPadrao();
   let lido = {};
@@ -420,6 +421,7 @@ function lerHash() {
 function hashAtual(extra = {}) {
   const p = new URLSearchParams();
   p.set("aba", estado.aba);
+  if (estado.aba === "estatisticas" && estado.estAba && estado.estAba !== "resumo") p.set("sub", estado.estAba);
   const pad0 = filtrosPadrao();
   const dif = {};
   for (const k in F) if (JSON.stringify(F[k]) !== JSON.stringify(pad0[k])) dif[k] = F[k];
@@ -858,6 +860,8 @@ function ligarEventos() {
       aplicar();
       return;
     }
+    const ea = t.closest("[data-estaba]");
+    if (ea) { estado.estAba = ea.dataset.estaba; salvarHash(); renderAba(); return; }
     const gr = t.closest("[data-gran]");
     if (gr) { estado.granMin = gr.dataset.gran; renderAba(); return; }
     const lado = t.closest("[data-lado]");
@@ -1180,25 +1184,70 @@ function renderEstat() {
        <div class="kpi"><div class="val">${pubs.length ? milhar(Math.round(somaPub / pubs.length)) : "–"}</div><div class="nome">Público médio</div><div class="sub">${milhar(somaPub)} no total</div></div>
        <div class="kpi"><div class="val">${nFotos}</div><div class="nome">Fotos</div></div>`;
 
-  $("#conteudo").innerHTML = topo + `
-    <div class="kpis">${kpis}</div>
-    <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""} </small>
-      <div class="segmentado" style="margin-left:auto">
+  const top3 = (arr, rot, attrs, cls) => arr.length ? listaRank(arr.slice(0, 3), rot, attrs, cls) : `<div class="vazio">Nada aqui.</div>`;
+  const artBase = total ? semContra : semContra.filter(o => o.pro);
+  const jogBase = total ? escalados : escalados.filter(o => o.t === R);
+  const estTop = agrupar(lista, g => g.est?.id).map(([k, js]) => [k, js.length]).sort((a, b) => b[1] - a[1]);
+  const graficoGranMin = `<div class="segmentado">
         <button data-gran="5" class="${estado.granMin === "5" ? "on" : ""}">De 5 em 5</button>
         <button data-gran="tempos" class="${estado.granMin === "tempos" ? "on" : ""}">Por tempo</button>
         <button data-gran="1" class="${estado.granMin === "1" ? "on" : ""}">Minuto a minuto</button>
-      </div></h2><div class="cartao pad">${graficoMin}</div></div>
-    ${listasJog}
-    <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
-    ${listasGrupo}
-    ${secaoMataMata(lista, total)}
-    <div class="secao">
-      ${bloco(F.pessoas.length ? `Quem mais foi junto com ${juntoCom}` : total ? "A família na arquibancada" : `A família nos jogos do ${refN}`,
-        familia.length ? `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>` : `<div class="vazio">Ninguém mais da família estava nesses jogos.</div>`)}
-    </div>
-    <div class="secao"><h2>Curiosidades</h2>${curiosidades(lista, total)}</div>
-    <div class="secao" id="explorador"></div>`;
-  renderExplorador();
+      </div>`;
+  const tecsLista = arr => listaRank(ordJ(contar(arr, o => o.id)), rotJog, attrJog, "bg", "Sem técnicos registrados.");
+  const tabelaFam = bloco(F.pessoas.length ? `Quem mais foi junto com ${juntoCom}` : total ? "A família na arquibancada" : `A família nos jogos do ${refN}`,
+    familia.length ? `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>` : `<div class="vazio">Ninguém mais da família estava nesses jogos.</div>`);
+
+  const ABAS_EST = [
+    ["resumo", "Resumo", () => `
+      <div class="kpis">${kpis}</div>
+      <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
+      <div class="secao grade g3">
+        ${bloco(total ? "Artilheiros" : `Artilheiros do ${refN}`, top3(ordJ(contar(artBase, o => o.x.jog)), rotJog, attrJog, "bvd"))}
+        ${bloco(total ? "Quem mais jogou" : `Quem mais jogou pelo ${refN}`, top3(ordJ(contar(jogBase, o => o.id)), rotJog, attrJog, "bg"))}
+        ${bloco("Estádios", top3(estTop, k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), "bg"))}
+      </div>`],
+    ["gols", "Gols e placares", () => `
+      <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""}</small><span style="margin-left:auto">${graficoGranMin}</span></h2><div class="cartao pad">${graficoMin}</div></div>
+      <div class="secao grade g2">
+        ${bloco("Placares", listaVED(agrupar(lista, placar), k => k, attrPlacar, total))}
+        ${bloco("Gols por jogo", listaVED(agrupar(lista, g => g.gm == null ? null : (g.gm ?? 0) + (g.gv ?? 0)), k => `${k} gol${k === 1 ? "" : "s"}`, k => aplicarAttr(patchEst({ tgMin: k, tgMax: k })), total))}
+      </div>`],
+    ["jogadores", "Jogadores e técnicos", () => `
+      ${listasJog}
+      <div class="secao grade g2">
+        ${total ? bloco("Técnicos", tecsLista(tecnicos)) : bloco(`Técnicos do ${refN}`, tecsLista(tecnicos.filter(o => o.t === R))) + bloco("Técnicos adversários", tecsLista(tecnicos.filter(o => o.t !== R)))}
+      </div>`],
+    ["lugares", "Adversários e lugares", () => `
+      <div class="secao grade g2">
+        ${bloco(total ? "Times mais vistos" : "Adversários", total
+          ? listaVED(agrupar(lista, g => [g.m, g.v]), k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k }), true)
+          : listaVED(agrupar(lista, g => rel(g).adv), k => esc(nt(k)), k => aplicarAttr(patchEst({ escopo: "time", time: k })), false))}
+        ${bloco("Estádios", listaVED(agrupar(lista, g => g.est?.id), k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), total))}
+        ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
+        ${bloco("Cidades", listaVED(agrupar(lista, g => g.est?.cidade?.id), k => esc(cidadeTxt(S.cidades.get(k))), k => aplicarAttr(patchEst({ cidade: k })), total))}
+        ${bloco("Árbitros", listaVED(agrupar(lista, g => g.arb), k => esc(S.arbs.get(k)), k => aplicarAttr(patchEst({ arbitro: k })), total))}
+      </div>`],
+    ["calendario", "Calendário", () => `
+      <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
+      <div class="secao grade g3">
+        ${bloco("Meses", listaVED(agrupar(lista, g => g.mes), k => cap(MESES[k - 1]), k => aplicarAttr(patchEst({ meses: [k] })), total))}
+        ${bloco("Dias do mês", listaVED(agrupar(lista, g => g.dia), k => `Dia ${k}`, k => aplicarAttr(patchEst({ dias: [k] })), total))}
+        ${bloco("Dias da semana", listaVED(agrupar(lista, g => g.dow), k => cap(DIAS[k]), k => aplicarAttr(patchEst({ dows: [k] })), total))}
+        ${bloco("Período do dia", listaVED(agrupar(lista, g => periodo(g)), k => esc(k), k => aplicarAttr(patchEst({ periodo: k })), total))}
+        ${bloco("Horário", listaVED(agrupar(lista, g => g.hora || null), k => esc(k), null, total))}
+        ${bloco("Décadas", listaVED(agrupar(lista, g => Math.floor(g.ano / 10) * 10), k => `Anos ${k}`, k => aplicarAttr(patchEst({ anoDe: k, anoAte: k + 9 })), total))}
+      </div>`],
+    ["matamata", "Mata-mata", () => secaoMataMata(lista, total) || `<div class="vazio">Nenhum jogo de mata-mata com esses filtros.</div>`],
+    ["familia", "Família", () => `<div class="secao">${tabelaFam}</div>`],
+    ["curiosidades", "Curiosidades", () => `<div class="secao">${curiosidades(lista, total)}</div>`],
+    ["explorador", "Explorador", () => `<div class="secao" id="explorador"></div>`]
+  ];
+  if (!ABAS_EST.some(a => a[0] === estado.estAba)) estado.estAba = "resumo";
+  const atual = ABAS_EST.find(a => a[0] === estado.estAba);
+  $("#conteudo").innerHTML = topo + `
+    <nav class="sub-abas" aria-label="Seções das estatísticas">${ABAS_EST.map(([k, nome]) => `<button data-estaba="${k}" class="${k === estado.estAba ? "on" : ""}">${nome}</button>`).join("")}</nav>
+    <div class="est-painel">${atual[2]()}</div>`;
+  if (estado.estAba === "explorador") renderExplorador();
 }
 
 function tabelaTimesDec(js, vazio) {

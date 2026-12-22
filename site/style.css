@@ -437,3 +437,12 @@ table.tab.compacta td:nth-child(2) { min-width: 0; }
 .troca-foto.ant { left: 12px; }
 .troca-foto.prox { right: 12px; }
 .conta-foto { position: absolute; bottom: 12px; right: 12px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 13px; padding: 2px 9px; border-radius: 999px; z-index: 2; }
+
+.sub-abas { display: flex; gap: 2px; border-bottom: 1px solid var(--linha); margin: 0 0 24px; overflow-x: auto; scrollbar-width: none; }
+.sub-abas::-webkit-scrollbar { display: none; }
+.sub-abas button { border: 0; background: none; padding: 10px 12px; cursor: pointer; font-weight: 500; font-size: 15px; color: var(--suave); white-space: nowrap; position: relative; transition: color var(--rapido); }
+.sub-abas button:hover { color: var(--tinta); }
+.sub-abas button.on { color: var(--tinta); font-weight: 600; }
+.sub-abas button.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--grena); border-radius: 2px 2px 0 0; }
+.est-painel > .secao:first-child, .est-painel > .kpis + .secao { margin-top: 0; }
+.est-painel > .kpis + .secao { margin-top: 32px; }
