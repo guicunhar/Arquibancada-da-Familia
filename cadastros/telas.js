@@ -108,6 +108,7 @@ function telaJogo(no) {
   const estadio = combo({ opcoes: estadios, texto: "Escolha o estádio" });
   const camp = combo({ opcoes: campeonatos, texto: "Escolha o campeonato" });
   const quem = combo({ opcoes: familia, multi: true, texto: "Escolha as pessoas" });
+  const observacao = el("textarea", { rows: 3, placeholder: "Ex.: Rodada dupla, título, primeiro jogo de alguém" });
   const historico = marcar("Jogo histórico");
   const mata = marcar("Jogo de mata-mata", false, mudouMata);
   const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal" });
@@ -144,9 +145,9 @@ function telaJogo(no) {
     const novo = await gravar(() => {
       const igual = consulta("SELECT id_jogo FROM jogos WHERE data = ? AND id_mandante = ? AND id_visitante = ?", [data.value, m, v]);
       if (igual.length) throw new Error(`Esse jogo já está cadastrado (id ${igual[0].id_jogo}).`);
-      const id = executar(`INSERT INTO jogos (id_mandante, gols_mandante, gols_visitante, id_visitante, id_estadio, data, horario, id_campeonato, historico)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [m, a, b, v, estadio.valor, data.value, hora.value || null, camp.valor, historico.entrada.checked ? 1 : 0]);
+      const id = executar(`INSERT INTO jogos (id_mandante, gols_mandante, gols_visitante, id_visitante, id_estadio, data, horario, id_campeonato, historico, observacao)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [m, a, b, v, estadio.valor, data.value, hora.value || null, camp.valor, historico.entrada.checked ? 1 : 0, observacao.value.trim() || null]);
       quem.valor.forEach(p => executar("INSERT INTO presenca (id_jogo, id_pessoa) VALUES (?, ?)", [id, p]));
       if (mata.entrada.checked) {
         executar(`INSERT INTO jogos_mata_mata (id_jogo, fase, tipo_jogo, tipo_decisao, id_classificado, criterio) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -162,7 +163,7 @@ function telaJogo(no) {
     quem.definir([]);
     gm.value = gv.value = 0;
     data.value = hoje();
-    hora.value = fase.value = decisao.value = criterio.value = "";
+    hora.value = observacao.value = fase.value = decisao.value = criterio.value = "";
     tipo.value = "Ida";
     historico.entrada.checked = mata.entrada.checked = false;
     mudouTime();
@@ -172,7 +173,7 @@ function telaJogo(no) {
   no.append(
     linha(campo("Mandante", mandante, "c4"), campo("Gols", gm, "c2 curto"), campo("Gols", gv, "c2 curto"), campo("Visitante", visitante, "c4")),
     linha(campo("Data", data, "c3 curto"), campo("Horário", hora, "c2 curto"), campo("Estádio", estadio, "c3"), campo("Campeonato", camp, "c4")),
-    linha(campo("Quem foi ao jogo", quem)), historico.no, mata.no, blocoMata, salvar.no);
+    linha(campo("Quem foi ao jogo", quem)), linha(campo("Observação", observacao)), historico.no, mata.no, blocoMata, salvar.no);
   mudouTime();
   mudouMata();
 }
