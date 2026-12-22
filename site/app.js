@@ -74,10 +74,16 @@ function dataHoraBR(s) {
 
 function montar(D) {
   GERADO = D.gerado;
-  for (const [id, nome, fam] of D.pessoas) S.pessoas.set(id, { id, nome, familia: !!fam });
-  FAMILIA = [...S.pessoas.values()].filter(p => p.familia);
+  for (const [id, nome, fam, lista, foto] of D.pessoas) {
+    S.pessoas.set(id, { id, nome, familia: !!fam, lista: lista === undefined ? !!fam : !!lista,
+      foto: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(foto || "") ? foto : null });
+  }
+  FAMILIA = [...S.pessoas.values()].filter(p => p.lista);
+  const estilo = document.createElement("style");
+  estilo.textContent = FAMILIA.filter(p => p.foto).map(p => `.ini.av-${p.id}{background-image:url("${p.foto}")}`).join("\n");
+  document.head.append(estilo);
   FAMILIA.forEach((p, i) => p.cor = CORES[i % CORES.length]);
-  [...S.pessoas.values()].filter(p => !p.familia).forEach(p => p.cor = "#8a8378");
+  [...S.pessoas.values()].filter(p => !p.lista).forEach(p => p.cor = "#8a8378");
   for (const [id, cidade, estadoUF, pais] of D.cidades) S.cidades.set(id, { id, cidade, estado: estadoUF, pais });
   for (const [id, nome, idc] of D.times) S.times.set(id, { id, nome, cidade: S.cidades.get(idc) || null });
   for (const [id, nome, apelido, idc] of D.estadios) S.estadios.set(id, { id, nome, apelido, curto: apelido || nome, cidade: S.cidades.get(idc) || null });
@@ -207,7 +213,7 @@ const PERIODOS_GOL = {
   "prorr": ["Prorrogação", x => x.min > 90]
 };
 const cidadeTxt = c => !c ? "" : c.cidade + (c.pais === "Brasil" ? (c.estado ? `/${c.estado}` : "") : ` · ${c.pais}`);
-const familiaresNoJogo = g => [...g.pres].filter(p => S.pessoas.get(p)?.familia);
+const familiaresNoJogo = g => [...g.pres].filter(p => S.pessoas.get(p)?.familia).sort((a, b) => S.pessoas.get(b).lista - S.pessoas.get(a).lista);
 
 function rel(g, R = F.ref) {
   if (g.m === R) return { lado: "M", pro: g.gm, contra: g.gv, adv: g.v };
@@ -404,6 +410,7 @@ function lerHash() {
     delete F.golClassif;
   }
   if (!lido.ref) F.ref = FLU;
+  F.pessoas = F.pessoas.filter(p => S.pessoas.get(p)?.lista);
   renderTudo();
   const j = +p.get("jogo");
   if (j && JOGO.has(j)) abrirJogo(j, false);
@@ -455,7 +462,13 @@ function renderAba() {
 
 function ini(p) {
   const pp = S.pessoas.get(p);
+  if (pp?.lista && pp.foto) return `<span class="ini foto av-${p}" role="img" aria-label="${esc(pp.nome)}" title="${esc(pp.nome)}"></span>`;
   return `<span class="ini" title="${esc(pp?.nome)}" style="background:${pp?.cor || "#888"}">${esc((pp?.nome || "?").slice(0, 2))}</span>`;
+}
+
+function chipPessoa(p) {
+  const lista = S.pessoas.get(p)?.lista;
+  return `<span class="chip ${lista ? "" : "so-tag"}" style="cursor:default">${lista ? ini(p) + " " : ""}${esc(nomePessoa(p))}</span>`;
 }
 
 function badge(g, R = F.ref) {
@@ -1364,7 +1377,7 @@ function dims() {
     resultado: ["Resultado", g => resultado(g) || "—", k => ({ V: "Vitória", E: "Empate", D: "Derrota" }[k] || "—")],
     placar: [`Placar (${refN} primeiro)`, g => { const r = rel(g); return r && r.pro != null ? `${r.pro} × ${r.contra}` : "—"; }, k => k],
     totalgols: ["Total de gols no jogo", g => (g.gm ?? 0) + (g.gv ?? 0), k => `${k} gol${k === 1 ? "" : "s"}`, true],
-    pessoa: ["Pessoa da família presente", g => familiaresNoJogo(g), k => nomePessoa(k)],
+    pessoa: ["Pessoa da família presente", g => familiaresNoJogo(g).filter(p => S.pessoas.get(p).lista), k => nomePessoa(k)],
     qtd: ["Nº de familiares no jogo", g => familiaresNoJogo(g).length, k => `${k} pessoa${k === 1 ? "" : "s"}`, true],
     arb: ["Árbitro", g => g.arb ?? 0, k => S.arbs.get(k) || "Sem árbitro"],
     tecref: [`Técnico do ${refN}`, g => g.tecs.get(F.ref) ?? 0, k => k ? nomeJog(k) : "—"],
@@ -1701,7 +1714,7 @@ function abrirJogo(id, mexerHash = true) {
       ${marcas.length ? `<div class="pen">${marcas.join(" · ")}</div>` : ""}
     </div>
     <div class="modal-corpo">
-      <div><h3>Quem estava lá</h3><div class="pessoas-lista">${fam.length ? fam.map(p => `<span class="chip" style="cursor:default">${ini(p)} ${esc(nomePessoa(p))}</span>`).join("") : '<span class="meta">Ninguém registrado.</span>'}
+      <div><h3>Quem estava lá</h3><div class="pessoas-lista">${fam.length ? fam.map(chipPessoa).join("") : '<span class="meta">Ninguém registrado.</span>'}
         ${naFoto.size ? `<span class="meta" style="align-self:center">· nas fotos também: ${[...naFoto].map(nomePessoa).map(esc).join(", ")}</span>` : ""}</div></div>
       ${g.fotos.length ? `<div><h3>Fotos (${g.fotos.length})</h3><div class="fotos-jogo">${g.fotos.map(f => `<div data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 400)}</div>`).join("")}</div></div>` : ""}
       ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
@@ -2035,7 +2048,7 @@ function renderLembrancas() {
         ${gols.length ? `<div class="meta">Gols: ${esc(gols.join(", "))}</div>` : ""}
         ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
         ${g.obs ? `<div class="obs">${linkificar(g.obs)}</div>` : ""}
-        <div class="pessoas-lista">${fam.map(p => `<span class="chip" style="cursor:default">${ini(p)} ${esc(nomePessoa(p))}</span>`).join("")}</div>
+        <div class="pessoas-lista">${fam.map(chipPessoa).join("")}</div>
         ${outras.length ? `<div class="miniaturas">${outras.slice(0, 6).map(f => `<span data-foto="${f.id}" data-lista="${fotosIds}">${imgDrive(f.drive, 200)}</span>`).join("")}${outras.length > 6 ? `<span class="meta" style="align-self:center">+${outras.length - 6}</span>` : ""}</div>` : ""}
         <div><button class="btn" data-exportar="${g.id}">${ICO.baixar} Exportar lembrança</button></div>
       </div>

@@ -47,6 +47,18 @@ main.telas { margin: 0; max-width: none; padding: 28px 0 200px; }
 .gol .gol-fim > .marcar { display: inline-flex; margin: 0; gap: 6px; }
 .tela h2 small { font-size: 14px; font-weight: 400; color: var(--suave); letter-spacing: 0; }
 
+.recorte { display: block; margin-top: 12px; border-radius: 50%; cursor: grab; touch-action: none; border: 1px solid var(--linha); max-width: 100%; }
+.recorte:active { cursor: grabbing; }
+input[type=range] { width: 260px; max-width: 100%; margin-top: 12px; accent-color: var(--verde); }
+input[type=file] { max-width: 100%; }
+.rosto { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; background: var(--verde); color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.foto-atual { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--suave); }
+.foto-atual .rosto { width: 64px; height: 64px; font-size: 20px; }
+.rostos { display: flex; flex-wrap: wrap; gap: 8px; }
+.pessoa { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; border: 1px solid var(--linha); border-radius: 999px; background: var(--papel); padding: 3px 14px; cursor: pointer; font-weight: 500; }
+.pessoa:has(.rosto) { padding-left: 4px; }
+.pessoa:hover { border-color: var(--fraco); }
+
 .combo { position: relative; }
 .combo-caixa { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 40px; border: 1px solid var(--linha); border-radius: var(--r-1); background: var(--papel); padding: 4px 30px 4px 6px; cursor: text; }
 .combo-caixa:focus-within { border-color: var(--verde); box-shadow: 0 0 0 3px rgba(14, 75, 51, .12); }

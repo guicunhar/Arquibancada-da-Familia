@@ -36,6 +36,7 @@ const placar = r => `${r.mandante} ${gols(r.gols_mandante)} x ${gols(r.gols_visi
 const minutoGol = g => (g.minuto === null ? "?" : g.minuto + (g.acrescimo ? "+" + g.acrescimo : "")) + "'";
 
 const pessoas = () => consulta("SELECT id_pessoa AS id, nome FROM pessoa ORDER BY nome");
+const familia = () => consulta("SELECT id_pessoa AS id, nome FROM pessoa WHERE familia = 1 ORDER BY lista DESC, nome");
 const times = () => consulta("SELECT id_time AS id, time AS nome FROM times ORDER BY time");
 const cidades = () => consulta("SELECT id_cidade AS id, cidade || ' (' || IFNULL(estado, pais) || ')' AS nome FROM cidades ORDER BY cidade");
 const estadios = () => consulta("SELECT id_estadio AS id, IFNULL(apelido, estadio) AS nome FROM estadios ORDER BY 2");
@@ -106,7 +107,7 @@ function telaJogo(no) {
   const hora = el("input", { type: "time" });
   const estadio = combo({ opcoes: estadios, texto: "Escolha o estádio" });
   const camp = combo({ opcoes: campeonatos, texto: "Escolha o campeonato" });
-  const quem = combo({ opcoes: pessoas, multi: true, texto: "Escolha as pessoas" });
+  const quem = combo({ opcoes: familia, multi: true, texto: "Escolha as pessoas" });
   const historico = marcar("Jogo histórico");
   const mata = marcar("Jogo de mata-mata", false, mudouMata);
   const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal" });
@@ -387,7 +388,7 @@ function telaPresenca(no) {
   const corpo = el("div");
   let atuais = [];
   const jogo = escolherJogo(() => { tela.sujo = false; tela.visto = versao; desenhar(); });
-  const quem = combo({ opcoes: pessoas, multi: true, texto: "Escolha as pessoas", aoMudar: () => { tela.sujo = true; } });
+  const quem = combo({ opcoes: familia, multi: true, texto: "Escolha as pessoas", aoMudar: () => { tela.sujo = true; } });
   const tela = acompanharJogo(jogo, desenhar);
   const salvar = acao("Salvar presenças", async () => {
     const id = jogo.valor;
@@ -406,7 +407,7 @@ function telaPresenca(no) {
     corpo.hidden = !jogo.valor;
     salvar.area.replaceChildren();
     if (!jogo.valor) return;
-    atuais = consulta("SELECT pr.id_pessoa AS id FROM presenca pr JOIN pessoa p ON p.id_pessoa = pr.id_pessoa WHERE id_jogo = ? ORDER BY p.nome", [jogo.valor]).map(r => r.id);
+    atuais = consulta("SELECT pr.id_pessoa AS id FROM presenca pr JOIN pessoa p ON p.id_pessoa = pr.id_pessoa WHERE id_jogo = ? AND p.familia = 1 ORDER BY p.nome", [jogo.valor]).map(r => r.id);
     quem.definir(atuais);
   }
 
@@ -641,27 +642,149 @@ function texto(entrada, falta) {
   return v;
 }
 
+const TIPOS_PESSOA = [["lista", "Família, com lista de jogos"], ["tag", "Família, só tag de presença"], ["foto", "Só aparece em fotos"]];
+const tipoPessoa = p => p.lista ? "lista" : p.familia ? "tag" : "foto";
+const valoresTipo = t => [t === "foto" ? 0 : 1, t === "lista" ? 1 : 0];
+
+function rosto(p) {
+  return p.foto ? el("img", { classe: "rosto", src: p.foto, alt: "" }) : el("span", { classe: "rosto" }, p.nome.slice(0, 2));
+}
+
+function recorteFoto(aoMudar) {
+  const LADO = 260;
+  let img = null, x = 0, y = 0, zoom = 1, pego = null;
+  const tela = el("canvas", { width: LADO, height: LADO, classe: "recorte", hidden: true });
+  const barra = el("input", { type: "range", min: 1, max: 5, step: 0.01, value: 1, "aria-label": "Zoom", hidden: true });
+  const entrada = el("input", { type: "file", accept: "image/*" });
+  const escala = () => LADO / Math.min(img.width, img.height) * zoom;
+
+  function pintar(alvo = tela, lado = LADO) {
+    const e = escala(), k = lado / LADO;
+    const l = img.width * e, a = img.height * e;
+    x = Math.min(0, Math.max(LADO - l, x));
+    y = Math.min(0, Math.max(LADO - a, y));
+    const c = alvo.getContext("2d");
+    c.imageSmoothingQuality = "high";
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, lado, lado);
+    c.drawImage(img, x * k, y * k, l * k, a * k);
+  }
+  function mostrar(sim) {
+    tela.hidden = barra.hidden = !sim;
+  }
+  entrada.addEventListener("change", async () => {
+    if (!entrada.files.length) return;
+    try {
+      img = await createImageBitmap(entrada.files[0]);
+    } catch (_) {
+      img = null;
+      mostrar(false);
+      return aoMudar("Não consegui abrir essa imagem. Use JPG ou PNG.");
+    }
+    zoom = 1;
+    barra.value = 1;
+    x = (LADO - img.width * escala()) / 2;
+    y = (LADO - img.height * escala()) / 2;
+    mostrar(true);
+    pintar();
+    aoMudar("");
+  });
+  barra.addEventListener("input", () => {
+    const antes = escala();
+    zoom = Number(barra.value);
+    const r = escala() / antes;
+    x = LADO / 2 - (LADO / 2 - x) * r;
+    y = LADO / 2 - (LADO / 2 - y) * r;
+    pintar();
+  });
+  tela.addEventListener("pointerdown", e => { pego = [e.clientX - x, e.clientY - y]; tela.setPointerCapture(e.pointerId); });
+  tela.addEventListener("pointermove", e => { if (pego) { x = e.clientX - pego[0]; y = e.clientY - pego[1]; pintar(); } });
+  tela.addEventListener("pointerup", () => { pego = null; });
+  tela.addEventListener("pointercancel", () => { pego = null; });
+
+  return {
+    entrada,
+    no: el("div", {}, entrada, tela, barra),
+    get valor() {
+      if (!img) return null;
+      const saida = el("canvas", { width: 192, height: 192 });
+      pintar(saida, 192);
+      return saida.toDataURL("image/jpeg", 0.85);
+    },
+    limpar() { img = null; entrada.value = ""; mostrar(false); }
+  };
+}
+
 function telaPessoa(no) {
+  const opcoesTipo = () => TIPOS_PESSOA.map(([v, t]) => el("option", { value: v }, t));
   const nome = el("input", { type: "text" });
-  const familia = marcar("É da família (aparece nas estatísticas)", true);
-  const lista = el("div");
+  const tipo = el("select", {}, opcoesTipo());
+  tipo.value = "foto";
   const salvar = acao("Salvar pessoa", async () => {
     const n = texto(nome, "Digite o nome.");
     await gravar(() => {
-      if (consulta("SELECT 1 FROM pessoa WHERE nome = ?", [n]).length) throw new Error("Já existe uma pessoa com esse nome.");
-      executar("INSERT INTO pessoa (nome, familia) VALUES (?, ?)", [n, familia.entrada.checked ? 1 : 0]);
+      if (consulta("SELECT nome FROM pessoa").some(p => semAcento(p.nome) === semAcento(n))) throw new Error("Já existe uma pessoa com esse nome.");
+      executar("INSERT INTO pessoa (nome, familia, lista) VALUES (?, ?, ?)", [n, ...valoresTipo(tipo.value)]);
     });
     nome.value = "";
-    mostrar();
+    listar();
     return `${n} cadastrado(a).`;
   });
-  function mostrar() {
-    lista.replaceChildren(el("h2", {}, "Pessoas cadastradas"), el("div", { classe: "rolagem" }, el("table", { classe: "tabela" },
-      el("tr", {}, el("th", {}, "Nome"), el("th", {}, "Família")),
-      consulta("SELECT nome, familia FROM pessoa ORDER BY nome").map(p => el("tr", {}, el("td", {}, p.nome), el("td", {}, p.familia ? "Sim" : "Não"))))));
+
+  const quem = combo({ opcoes: pessoas, texto: "Escolha a pessoa", aoMudar: abrir });
+  const editar = el("div");
+  const lista = el("div");
+  const buscar = id => consulta("SELECT * FROM pessoa WHERE id_pessoa = ?", [id])[0];
+
+  function abrir() {
+    editar.replaceChildren();
+    if (!quem.valor) return;
+    const p = buscar(quem.valor);
+    const novoTipo = el("select", { onchange: mudar }, opcoesTipo());
+    novoTipo.value = tipoPessoa(p);
+    const recado = el("p", { classe: "dica" });
+    const recorte = recorteFoto(t => { recado.textContent = t || "Arraste a foto para centralizar o rosto e use a barra para aproximar."; });
+    const atual = el("div", { classe: "foto-atual" }, rosto(p), p.foto ? "Foto de perfil atual" : "Ainda sem foto de perfil");
+    const tirar = marcar("Tirar a foto atual");
+    tirar.no.hidden = !p.foto;
+    const blocoFoto = el("div", {}, atual, linha(campo(p.foto ? "Trocar a foto" : "Foto de perfil", recorte, "c6")), recado, tirar.no);
+    const gravarPessoa = acao("Salvar alterações", async () => {
+      const t = novoTipo.value;
+      const nova = t === "lista" ? recorte.valor : null;
+      await gravar(() => {
+        const n = consulta("SELECT COUNT(*) AS n FROM presenca WHERE id_pessoa = ?", [p.id_pessoa])[0].n;
+        if (t === "foto" && n) throw new Error(`${p.nome} tem presença em ${n} jogo(s). Tire as presenças antes ou use só tag.`);
+        executar("UPDATE pessoa SET familia = ?, lista = ? WHERE id_pessoa = ?", [...valoresTipo(t), p.id_pessoa]);
+        if (nova) executar("UPDATE pessoa SET foto = ? WHERE id_pessoa = ?", [nova, p.id_pessoa]);
+        else if (tirar.entrada.checked) executar("UPDATE pessoa SET foto = NULL WHERE id_pessoa = ?", [p.id_pessoa]);
+      });
+      abrir();
+      listar();
+      avisar(resposta, "ok", `${p.nome} atualizado(a). Clique em Publicar no site para aparecer lá.`);
+    });
+    function mudar() {
+      blocoFoto.hidden = novoTipo.value !== "lista";
+    }
+    mudar();
+    editar.append(linha(campo("Tipo", novoTipo, "c6")), blocoFoto, gravarPessoa.no);
   }
-  no.append(linha(campo("Nome", nome, "c6")), familia.no, salvar.no, lista);
-  return { mostrar };
+  const resposta = el("div");
+  quem.entrada.addEventListener("focus", () => resposta.replaceChildren());
+
+  function listar() {
+    const todas = consulta("SELECT * FROM pessoa ORDER BY nome");
+    lista.replaceChildren(...TIPOS_PESSOA.map(([v, t]) => {
+      const grupo = todas.filter(p => tipoPessoa(p) === v);
+      return el("div", {}, el("h2", {}, t, el("small", {}, ` ${grupo.length}`)), el("div", { classe: "rostos" }, grupo.map(p =>
+        el("button", { type: "button", classe: "pessoa", onclick: () => { quem.definir(p.id_pessoa); resposta.replaceChildren(); abrir(); tituloEditar.scrollIntoView({ block: "center" }); } },
+          v === "lista" && rosto(p), p.nome))));
+    }));
+  }
+
+  const tituloEditar = el("h2", {}, "Mudar tipo ou foto de perfil");
+  no.append(linha(campo("Nome", nome, "c6"), campo("Tipo", tipo, "c6")), salvar.no,
+    tituloEditar, linha(campo("Pessoa", quem, "c6")), editar, resposta, lista);
+  return { mostrar: listar };
 }
 
 function telaTime(no) {

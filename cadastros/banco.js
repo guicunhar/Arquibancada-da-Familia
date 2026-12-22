@@ -165,7 +165,7 @@ function dadosDoSite() {
   });
   return {
     gerado: new Date().toLocaleString("sv-SE").slice(0, 16),
-    pessoas: linhas("SELECT id_pessoa, nome, familia FROM pessoa ORDER BY nome"),
+    pessoas: linhas("SELECT id_pessoa, nome, familia, lista, foto FROM pessoa ORDER BY nome"),
     cidades: linhas("SELECT id_cidade, cidade, estado, pais FROM cidades"),
     times: linhas("SELECT id_time, time, id_cidade FROM times"),
     estadios: linhas("SELECT id_estadio, estadio, apelido, id_cidade FROM estadios"),

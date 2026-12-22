@@ -42,7 +42,7 @@ def exportar():
 
     dados = {
         "gerado": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "pessoas": linhas(con, "SELECT id_pessoa, nome, familia FROM pessoa ORDER BY nome"),
+        "pessoas": linhas(con, "SELECT id_pessoa, nome, familia, lista, foto FROM pessoa ORDER BY nome"),
         "cidades": linhas(con, "SELECT id_cidade, cidade, estado, pais FROM cidades"),
         "times": linhas(con, "SELECT id_time, time, id_cidade FROM times"),
         "estadios": linhas(con, "SELECT id_estadio, estadio, apelido, id_cidade FROM estadios"),

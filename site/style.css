@@ -164,6 +164,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 72px; min-height: 6
 .lj-pres { display: flex; }
 .lj-pres .ini { margin-right: -5px; box-shadow: 0 0 0 2px var(--papel); }
 .ini { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: var(--verde); flex: none; letter-spacing: 0; }
+.ini.foto { width: 28px; height: 28px; vertical-align: middle; background: var(--linha-2) center / cover no-repeat; }
 .lj-extra { text-align: right; font-size: 13px; color: var(--fraco); white-space: nowrap; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
 .estrela { color: var(--ouro); }
 .ordenar { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--suave); flex-wrap: wrap; }
@@ -301,6 +302,7 @@ table.tab th.ord.asc::after { content: " ↑"; }
 .obs { border-left: 3px solid var(--grena); padding: 4px 0 4px 14px; font-size: 14px; color: var(--tinta); }
 .pessoas-lista { display: flex; flex-wrap: wrap; gap: 6px; }
 .pessoas-lista .chip { cursor: default; padding: 3px 10px 3px 3px; }
+.pessoas-lista .chip.so-tag { padding: 3px 11px; background: var(--linha-2); color: var(--suave); min-height: 32px; }
 .pessoas-lista .chip:hover { border-color: var(--linha); }
 
 .perfil { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding: 28px; }
