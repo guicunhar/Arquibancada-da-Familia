@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cadastros · Arquibancada da Família</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'><rect x='3' y='3' width='7' height='24' rx='1' fill='%238c1d3f'/><rect x='11.5' y='3' width='7' height='24' rx='1' fill='%23ffffff' stroke='%23ccc'/><rect x='20' y='3' width='7' height='24' rx='1' fill='%230e4b33'/></svg>">
+<meta name="theme-color" content="#0e4b33">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site/style.css">
+<link rel="stylesheet" href="cadastros.css">
+</head>
+<body>
+<header class="topo">
+  <div class="topo-conteudo">
+    <a class="marca" href="#jogo">
+      <span class="marca-escudo" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><b>Cadastros</b><span class="resto"> da Arquibancada</span></span>
+    </a>
+    <div class="topo-direita">
+      <button id="arquivo" class="arquivo" hidden></button>
+      <a href="../site/">Ver o site</a>
+    </div>
+  </div>
+</header>
+<div id="entrada" class="entrada"></div>
+<div id="app" class="app" hidden>
+  <nav id="menu" class="menu" aria-label="Cadastros"></nav>
+  <main id="telas" class="telas"></main>
+</div>
+<script src="sql-wasm.js"></script>
+<script src="banco.js"></script>
+<script src="componentes.js"></script>
+<script src="drive.js"></script>
+<script src="telas.js"></script>
+</body>
+</html>
