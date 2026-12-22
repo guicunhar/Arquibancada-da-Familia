@@ -161,6 +161,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 72px; min-height: 6
 .lj-placar .ref { color: var(--grena); font-weight: 600; }
 .lj-info { font-size: 13px; color: var(--suave); line-height: 1.3; overflow: hidden; }
 .lj-info b { color: var(--tinta); font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lj-info span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lj-pres { display: flex; }
 .lj-pres .ini { margin-right: -5px; box-shadow: 0 0 0 2px var(--papel); }
 .ini { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: var(--verde); flex: none; letter-spacing: 0; }

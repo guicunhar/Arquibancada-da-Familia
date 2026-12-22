@@ -511,7 +511,7 @@ function linhaJogo(g, R = F.ref) {
     <div class="lj-data">${dataJogo(g)}<small>${DIAS[g.dow]}${g.hora ? " · " + esc(g.hora) : ""}</small></div>
     ${badge(g, R)}
     <div class="lj-placar"><span class="t m ${g.m === R ? "ref" : ""}">${esc(nt(g.m))}</span><span class="gols">${num(g.gm)} × ${num(g.gv)}</span><span class="t v ${g.v === R ? "ref" : ""}">${esc(nt(g.v))}</span></div>
-    <div class="lj-info"><b>${esc(g.camp)}</b>${esc([g.mm?.fase, pen].filter(Boolean).join(" · ") || (g.est ? g.est.curto + (g.est.cidade ? " · " + g.est.cidade.cidade : "") : ""))}</div>
+    <div class="lj-info"><b>${esc([g.camp, g.mm?.fase].filter(Boolean).join(" · "))}</b><span>${esc(g.est ? g.est.curto + (g.est.cidade ? " · " + g.est.cidade.cidade : "") : "")}</span></div>
     <div class="lj-pres">${fam.map(ini).join("")}</div>
     <div class="lj-extra">${g.video ? `<a class="lj-video" href="${esc(g.video)}" target="_blank" rel="noopener" title="Ver os gols no YouTube">${ICO.play}</a>` : ""}${g.fotos.length ? `<span title="${g.fotos.length} foto(s)">${ICO.foto} ${g.fotos.length}</span>` : ""}${g.hist ? '<span class="estrela" title="Jogo histórico">★</span>' : ""}</div>
   </div>`;
