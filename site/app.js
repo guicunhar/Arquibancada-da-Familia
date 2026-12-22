@@ -1607,7 +1607,7 @@ function abrirJogador(id) {
         <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default">${ini(p.id)} ${esc(p.nome)} · ${n}</span>`).join("")}</div>
         <div class="linha-filtro" style="margin-top:12px">
           <button class="btn" ${aplicarAttr({ jogador: id }, "jogos", false)}>Jogos com ele em campo</button>
-          ${golsPro.length ? `<button class="btn btn-primario" ${aplicarAttr({ artilheiro: id }, "jogos", false)}>Jogos com gol dele</button><button class="btn" ${aplicarAttr({ artilheiro: id }, "estatisticas", false)}>Estatísticas dos gols dele</button>` : ""}
+          ${golsPro.length ? `<button class="btn" ${aplicarAttr({ artilheiro: id }, "jogos", false)}>Jogos com gol dele</button><button class="btn" ${aplicarAttr({ artilheiro: id }, "estatisticas", false)}>Estatísticas dos gols dele</button>` : ""}
           ${comoTec ? `<button class="btn" ${aplicarAttr({ tecnico: id }, "jogos", false)}>Jogos como técnico</button>` : ""}
         </div>
       </div>
