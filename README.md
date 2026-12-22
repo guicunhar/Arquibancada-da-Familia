@@ -50,7 +50,7 @@ com o **Cloudflare Access**, que é grátis para até 50 pessoas e pede login po
 
 ## Cadastros pelo navegador
 
-https://guicunhar.github.io/arquibancada-da-familia/cadastros/ funciona em qualquer
+https://guicunhar.github.io/Arquibancada-da-Familia/cadastros/ funciona em qualquer
 computador e no celular. Na primeira vez em cada aparelho, cole uma chave do GitHub
 (fine-grained token só deste repositório, com Contents: Read and write).
 

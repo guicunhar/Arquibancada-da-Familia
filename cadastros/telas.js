@@ -156,7 +156,7 @@ function telaJogo(no) {
     });
     jogoAtual = novo;
     avisar(area, "ok", el("p", {}, `Jogo salvo: ${mandante.nome} ${a} x ${b} ${visitante.nome} (id ${novo}).`),
-      el("a", { href: "#escalacao" }, "Escalação"), el("a", { href: "#foto" }, "Foto"), el("a", { href: "#partida" }, "Conferir"));
+      el("a", { href: "#escalacao" }, "Escalação"), el("a", { href: "#gols" }, "Gols"), el("a", { href: "#foto" }, "Foto"), el("a", { href: "#partida" }, "Conferir"));
     [mandante, visitante, estadio, camp].forEach(c => c.definir(null));
     quem.definir([]);
     gm.value = gv.value = 0;
@@ -226,6 +226,160 @@ function telaEscalacao(no) {
   }
 
   no.append(linha(campo("Jogo", jogo)), corpo);
+  return tela;
+}
+
+function jogadoresDoJogo(idJogo, idTime) {
+  const emCampo = new Set(consulta("SELECT id_jogador AS id FROM jogador_jogo WHERE id_jogo = ? AND id_time = ?", [idJogo, idTime]).map(r => r.id));
+  const todos = jogadores(idTime);
+  return [...todos.filter(j => emCampo.has(j.id)), ...todos.filter(j => !emCampo.has(j.id))];
+}
+
+function inteiro(entrada, nome, minimo, maximo) {
+  if (entrada.validity.badInput) throw new Error(`${nome}: digite só números.`);
+  if (entrada.value === "") return null;
+  const n = Number(entrada.value);
+  if (!Number.isInteger(n) || n < minimo || n > maximo) throw new Error(`${nome}: use um número de ${minimo} a ${maximo}.`);
+  return n;
+}
+
+function telaGols(no) {
+  const corpo = el("div");
+  let lados = [];
+  let tirados = [];
+  const jogo = escolherJogo(() => { tela.sujo = false; tela.visto = versao; desenhar(); });
+  const tela = acompanharJogo(jogo, desenhar);
+  const sujar = () => { tela.sujo = true; };
+
+  function linhaGol(lado, outro, g) {
+    const contra = marcar("Contra", Boolean(g.contra), sujar);
+    const autor = combo({ opcoes: () => jogadoresDoJogo(jogo.valor, contra.entrada.checked ? outro.id : lado.id), texto: "Em branco se não souber", aoMudar: sujar });
+    autor.definir(g.id_jogador);
+    const minuto = el("input", { type: "number", min: 1, max: 120, inputMode: "numeric", value: g.minuto ?? "", oninput: sujar });
+    const acrescimo = el("input", { type: "number", min: 0, max: 30, inputMode: "numeric", value: g.acrescimo || "", oninput: sujar });
+    const item = { id: g.id_gol, contra, autor, minuto, acrescimo };
+    item.no = el("div", { classe: "gol" }, linha(campo("Autor", autor, "c6"), campo("Minuto", minuto, "c2 curto"), campo("Acréscimo", acrescimo, "c2 curto"),
+      el("div", { classe: "campo c2 gol-fim" }, contra.no, el("button", { type: "button", classe: "btn-link", onclick: () => {
+        if (item.id) tirados.push(item.id);
+        lado.itens = lado.itens.filter(x => x !== item);
+        item.no.remove();
+        sujar();
+        lado.contar();
+      } }, "Tirar"))));
+    return item;
+  }
+
+  function desenhar() {
+    corpo.replaceChildren();
+    tirados = [];
+    const idJ = jogo.valor;
+    if (!idJ) return;
+    const d = doisTimes(idJ);
+    const p = consulta("SELECT gols_mandante, gols_visitante FROM jogos WHERE id_jogo = ?", [idJ])[0];
+    lados = [{ id: d.idm, nome: d.m, placar: p.gols_mandante }, { id: d.idv, nome: d.v, placar: p.gols_visitante }];
+    corpo.append(el("p", { classe: "dica" }, "Gol nos acréscimos: minuto 45 ou 90 e o resto em Acréscimo (90+6 é 90 e 6). Acima de 90, só gol de prorrogação. Gol contra entra no time que ganhou o gol."));
+    lados.forEach((lado, i) => {
+      const outro = lados[1 - i];
+      const conta = el("small");
+      const lista = el("div");
+      lado.contar = () => { conta.textContent = ` ${lado.itens.length} de ${gols(lado.placar)} gol(s) do placar`; };
+      lado.itens = consulta("SELECT * FROM gols WHERE id_jogo = ? AND id_time = ? ORDER BY minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol", [idJ, lado.id])
+        .map(g => linhaGol(lado, outro, g));
+      lista.append(...lado.itens.map(x => x.no));
+      lado.contar();
+      corpo.append(el("h2", {}, lado.nome, conta), lista, el("button", { type: "button", classe: "btn", onclick: () => {
+        const item = linhaGol(lado, outro, {});
+        lado.itens.push(item);
+        lista.append(item.no);
+        sujar();
+        lado.contar();
+        item.autor.entrada.focus();
+      } }, `Adicionar gol do ${lado.nome}`));
+    });
+    corpo.append(salvar.no);
+  }
+
+  const salvar = acao("Salvar gols", async area => {
+    const idJ = jogo.valor;
+    const linhas = lados.flatMap(lado => lado.itens.map((x, i) => {
+      const nome = `${lado.nome}, gol ${i + 1}`;
+      const minuto = inteiro(x.minuto, nome + ", minuto", 1, 120);
+      const acrescimo = inteiro(x.acrescimo, nome + ", acréscimo", 0, 30) || 0;
+      if (acrescimo && ![45, 90, 105, 120].includes(minuto)) throw new Error(`${nome}: acréscimo só vale com o minuto 45 ou 90 (na prorrogação, 105 ou 120).`);
+      return { x, dados: [lado.id, x.autor.valor, minuto, x.contra.entrada.checked ? 1 : 0, minuto === null ? null : acrescimo] };
+    }));
+    await gravar(() => {
+      tirados.forEach(g => {
+        if (consulta("SELECT 1 FROM jogos_mata_mata WHERE id_gol_classificacao = ?", [g]).length) {
+          throw new Error("Um dos gols que você tirou é o gol da vaga. Mude isso em Mata-mata e tente de novo.");
+        }
+        executar("DELETE FROM gols WHERE id_gol = ?", [g]);
+      });
+      linhas.forEach(l => {
+        if (l.x.id) executar("UPDATE gols SET id_time = ?, id_jogador = ?, minuto = ?, contra = ?, acrescimo = ? WHERE id_gol = ?", [...l.dados, l.x.id]);
+        else executar("INSERT INTO gols (id_time, id_jogador, minuto, contra, acrescimo, id_jogo) VALUES (?, ?, ?, ?, ?, ?)", [...l.dados, idJ]);
+      });
+    });
+    tela.sujo = false;
+    tela.visto = versao;
+    desenhar();
+    const falta = pendencias(consulta(SQL_PEND + " WHERE j.id_jogo = ?", [idJ])[0]).filter(f => f[0] === "Gols");
+    avisar(area, falta.length ? "nota" : "ok", el("p", {}, "Gols salvos." + (falta.length ? " Ainda falta conferir:" : "")), falta.map(f => el("p", {}, f[1])));
+  });
+
+  no.append(linha(campo("Jogo", jogo)), corpo);
+  return tela;
+}
+
+function telaFicha(no) {
+  const corpo = el("div");
+  const jogo = escolherJogo(() => { tela.sujo = false; tela.visto = versao; desenhar(); });
+  const tela = acompanharJogo(jogo, desenhar);
+  const sujar = () => { tela.sujo = true; };
+  const arbitro = combo({ opcoes: () => consulta("SELECT id_arbitro AS id, nome FROM arbitros ORDER BY nome"), texto: "Escolha o árbitro", aoMudar: sujar });
+  const novoArbitro = el("input", { type: "text", oninput: sujar });
+  const publico = el("input", { type: "text", inputMode: "numeric", placeholder: "Ex.: 45.320", oninput: sujar });
+  const video = el("input", { type: "text", inputMode: "url", placeholder: "Link do YouTube com os gols", oninput: sujar });
+  const observacao = el("textarea", { rows: 3, oninput: sujar });
+
+  function desenhar() {
+    corpo.hidden = !jogo.valor;
+    salvar.area.replaceChildren();
+    if (!jogo.valor) return;
+    const r = consulta("SELECT id_arbitro, publico, video, observacao FROM jogos WHERE id_jogo = ?", [jogo.valor])[0];
+    arbitro.definir(r.id_arbitro);
+    novoArbitro.value = "";
+    publico.value = r.publico === null ? "" : r.publico.toLocaleString("pt-BR");
+    video.value = r.video || "";
+    observacao.value = r.observacao || "";
+  }
+
+  const salvar = acao("Salvar dados do jogo", async () => {
+    const id = jogo.valor;
+    const numero = publico.value.replace(/[.\s]/g, "");
+    if (numero && !/^\d{1,6}$/.test(numero)) throw new Error("Público: digite só o número, como 45.320.");
+    const link = video.value.trim();
+    if (link && !/^https?:\/\/\S+$/.test(link)) throw new Error("O link do vídeo precisa começar com http e não ter espaços.");
+    const nome = novoArbitro.value.trim().replace(/\s+/g, " ");
+    await gravar(() => {
+      let idArbitro = arbitro.valor;
+      if (nome) {
+        const igual = consulta("SELECT id_arbitro AS id, nome FROM arbitros").find(a => semAcento(a.nome) === semAcento(nome));
+        idArbitro = igual ? igual.id : executar("INSERT INTO arbitros (nome) VALUES (?)", [nome]);
+      }
+      executar("UPDATE jogos SET id_arbitro = ?, publico = ?, video = ?, observacao = ? WHERE id_jogo = ?",
+        [idArbitro, numero ? Number(numero) : null, link || null, observacao.value.trim() || null, id]);
+    });
+    tela.sujo = false;
+    tela.visto = versao;
+    desenhar();
+    return "Dados do jogo salvos.";
+  });
+
+  corpo.append(linha(campo("Árbitro", arbitro, "c6"), campo("Ou cadastre um árbitro novo", novoArbitro, "c6", "Se preencher aqui, vale este.")),
+    linha(campo("Público", publico, "c4"), campo("Vídeo", video, "c8")), linha(campo("Observação", observacao)), salvar.no);
+  no.append(linha(campo("Jogo", jogo)), corpo);
+  desenhar();
   return tela;
 }
 
@@ -733,7 +887,7 @@ function telaPartida(no) {
 }
 
 const TELAS = [
-  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
+  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["gols", "Gols", telaGols], ["ficha", "Árbitro, público e vídeo", telaFicha], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
     ["mata", "Mata-mata", telaMata], ["historico", "Jogo histórico", telaHistorico]]],
   ["Listas", [["jogador", "Jogador / Técnico", telaJogador], ["pessoa", "Pessoa", telaPessoa], ["time", "Time", telaTime], ["estadio", "Estádio", telaEstadio],
     ["cidade", "Cidade", telaCidade], ["campeonato", "Campeonato", telaCampeonato]]],

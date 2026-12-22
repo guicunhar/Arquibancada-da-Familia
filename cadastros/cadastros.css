@@ -42,6 +42,11 @@ main.telas { margin: 0; max-width: none; padding: 28px 0 200px; }
 .marcar { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 4px 20px 10px 0; font-weight: 500; }
 .gols { text-align: center; font-weight: 700; font-size: 18px; }
 
+.gol { border-bottom: 1px solid var(--linha); margin-bottom: 14px; }
+.gol .gol-fim { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding-top: 26px; font-size: 14px; }
+.gol .gol-fim > .marcar { display: inline-flex; margin: 0; gap: 6px; }
+.tela h2 small { font-size: 14px; font-weight: 400; color: var(--suave); letter-spacing: 0; }
+
 .combo { position: relative; }
 .combo-caixa { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 40px; border: 1px solid var(--linha); border-radius: var(--r-1); background: var(--papel); padding: 4px 30px 4px 6px; cursor: text; }
 .combo-caixa:focus-within { border-color: var(--verde); box-shadow: 0 0 0 3px rgba(14, 75, 51, .12); }
@@ -104,6 +109,7 @@ main.telas { margin: 0; max-width: none; padding: 28px 0 200px; }
   .telas { padding-top: 12px; }
   .c2, .c3, .c4, .c5, .c6, .c8 { grid-column: span 12; }
   .campo.curto { grid-column: span 6; }
+  .gol .gol-fim { padding: 0 0 12px; }
   .dois { grid-template-columns: minmax(0, 1fr); }
   .marca .resto { display: none; }
   .topo .topo-conteudo { flex-direction: row; align-items: center; padding: 0 16px; height: 58px; gap: 12px; }
