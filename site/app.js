@@ -1212,10 +1212,11 @@ function renderEstat() {
         ${bloco("Placares", listaVED(agrupar(lista, placar), k => k, attrPlacar, total))}
         ${bloco("Gols por jogo", listaVED(agrupar(lista, g => g.gm == null ? null : (g.gm ?? 0) + (g.gv ?? 0)), k => `${k} gol${k === 1 ? "" : "s"}`, k => aplicarAttr(patchEst({ tgMin: k, tgMax: k })), total))}
       </div>`],
-    ["jogadores", "Jogadores e técnicos", () => `
+    ["jogadores", "Jogadores, técnicos e árbitros", () => `
       ${listasJog}
       <div class="secao grade g2">
         ${total ? bloco("Técnicos", tecsLista(tecnicos)) : bloco(`Técnicos do ${refN}`, tecsLista(tecnicos.filter(o => o.t === R))) + bloco("Técnicos adversários", tecsLista(tecnicos.filter(o => o.t !== R)))}
+        ${bloco("Árbitros", listaVED(agrupar(lista, g => g.arb), k => esc(S.arbs.get(k)), k => aplicarAttr(patchEst({ arbitro: k })), total))}
       </div>`],
     ["lugares", "Adversários e lugares", () => `
       <div class="secao grade g2">
@@ -1225,7 +1226,6 @@ function renderEstat() {
         ${bloco("Estádios", listaVED(agrupar(lista, g => g.est?.id), k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), total))}
         ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
         ${bloco("Cidades", listaVED(agrupar(lista, g => g.est?.cidade?.id), k => esc(cidadeTxt(S.cidades.get(k))), k => aplicarAttr(patchEst({ cidade: k })), total))}
-        ${bloco("Árbitros", listaVED(agrupar(lista, g => g.arb), k => esc(S.arbs.get(k)), k => aplicarAttr(patchEst({ arbitro: k })), total))}
       </div>`],
     ["calendario", "Calendário", () => `
       <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
