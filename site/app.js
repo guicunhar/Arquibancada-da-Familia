@@ -825,6 +825,15 @@ function ligarEventos() {
       abrirLightbox(ids.map(i => S.fotos.get(i)).filter(Boolean), ids.indexOf(+foto.dataset.foto));
       return;
     }
+    const jpes = t.closest("[data-jogpessoa]");
+    if (jpes && estado.jogId != null) {
+      const pid = +jpes.dataset.jogpessoa;
+      estado.jogPessoas = !pid ? [] : estado.jogPessoas.includes(pid) ? estado.jogPessoas.filter(x => x !== pid) : [...estado.jogPessoas, pid];
+      const topo = $("#modal").scrollTop;
+      abrirJogador(estado.jogId, true);
+      $("#modal").scrollTop = topo;
+      return;
+    }
     const jog = t.closest("[data-jogador]");
     if (jog) { e.stopPropagation(); abrirJogador(+jog.dataset.jogador); return; }
     const jg = t.closest("[data-jogo]");
@@ -854,6 +863,7 @@ function ligarEventos() {
     const lado = t.closest("[data-lado]");
     if (lado) { estado.lado = lado.dataset.lado; renderAba(); return; }
     if (t.closest("[data-gallimpar]")) { estado.galPessoas = []; renderAba(); return; }
+    if (t.closest("[data-galso]")) { estado.galSo = !estado.galSo; renderAba(); return; }
     const gp = t.closest("[data-galpessoa]");
     if (gp) {
       const id = +gp.dataset.galpessoa;
@@ -1558,10 +1568,41 @@ function rankGlobal() {
   return RANK_GLOBAL;
 }
 
-function abrirJogador(id) {
+let RANK_PESSOAS = new Map();
+function rankDe(pessoas) {
+  if (!pessoas.length) return rankGlobal();
+  const chave = [...pessoas].sort((a, b) => a - b).join(",");
+  if (RANK_PESSOAS.has(chave)) return RANK_PESSOAS.get(chave);
+  const campo = new Map(), gols = new Map(), tec = new Map();
+  for (const g of JOGOS) {
+    if (!pessoas.every(p => g.pres.has(p))) continue;
+    g.emCampo.forEach(i => campo.set(i, (campo.get(i) || 0) + 1));
+    g.tecs.forEach(i => tec.set(i, (tec.get(i) || 0) + 1));
+    g.gols.forEach(x => { if (x.jog && !x.contra) gols.set(x.jog, (gols.get(x.jog) || 0) + 1); });
+  }
+  const pos = m => {
+    const arr = [...m].sort((a, b) => b[1] - a[1]);
+    const ps = posicoes(arr.map(x => x[1]));
+    const r = new Map();
+    arr.forEach(([k], i) => r.set(k, ps[i]));
+    return r;
+  };
+  const r = { campo: pos(campo), gols: pos(gols), tec: pos(tec) };
+  RANK_PESSOAS.set(chave, r);
+  return r;
+}
+
+function abrirJogador(id, manterPessoas = false) {
   const j = S.jogadores.get(id);
   if (!j) return;
-  const js = JOGOS.filter(g => g.emCampo.has(id) || [...g.tecs.values()].includes(id) || g.gols.some(x => x.jog === id));
+  if (!manterPessoas || estado.jogId !== id) estado.jogPessoas = [];
+  estado.jogId = id;
+  const sel = estado.jogPessoas;
+  const jsTodos = JOGOS.filter(g => g.emCampo.has(id) || [...g.tecs.values()].includes(id) || g.gols.some(x => x.jog === id));
+  const js = sel.length ? jsTodos.filter(g => sel.every(p => g.pres.has(p))) : jsTodos;
+  const quemViu = sel.length ? sel.map(nomePessoa).map(esc).join(" e ") : "a família";
+  const verbo = sel.length > 1 ? "viram" : "viu";
+  const porQuem = sel.length ? "por " + quemViu : "pela família";
   const comoTec = js.filter(g => [...g.tecs.values()].includes(id)).length;
   const gols = [];
   for (const g of js) for (const x of g.gols) if (x.jog === id) gols.push({ g, x });
@@ -1571,10 +1612,10 @@ function abrirJogador(id) {
     for (const [t, ids] of g.escal) if (ids.includes(id)) times.set(t, (times.get(t) || 0) + 1);
     for (const [t, x] of g.tecs) if (x === id) times.set(t, (times.get(t) || 0) + 1);
   }
-  const fam = FAMILIA.map(p => [p, js.filter(g => g.pres.has(p.id)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+  const fam = FAMILIA.map(p => [p, jsTodos.filter(g => g.pres.has(p.id)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   const porF = FAIXAS_GOL.map(([, fn]) => golsPro.filter(o => o.x.min != null && fn(o.x)).length);
   const maxF = Math.max(1, ...porF);
-  const rg = rankGlobal();
+  const rg = rankDe(sel);
   const REF = F.ref;
   const refN = esc(nt(REF));
   const timeEm = new Map(js.map(g => [g.id, timeDoJogador(g, id)]));
@@ -1599,12 +1640,13 @@ function abrirJogador(id) {
         <p class="meta">${idade ? "Nascido em " + idade + " · " : ""}${[...times].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(nt(t))} (${n})`).join(", ")}</p>
         ${j.desc ? `<p>${esc(j.desc)}</p>` : ""}
         <div class="kpis" style="margin:12px 0">
-          <div class="kpi"><div class="val">${js.length}</div><div class="nome">Jogos vistos</div>${rg.campo.get(id) ? `<div class="sub">${rg.campo.get(id)}º que a família mais viu jogar</div>` : ""}</div>
-          ${golsPro.length ? `<div class="kpi"><div class="val">${golsPro.length}</div><div class="nome">Gols vistos</div><div class="sub">${rg.gols.get(id)}º artilheiro visto${gols.length - golsPro.length ? ` · +${gols.length - golsPro.length} contra` : ""}</div></div>` : ""}
-          ${comoTec ? `<div class="kpi"><div class="val">${comoTec}</div><div class="nome">Jogos como técnico</div><div class="sub">${rg.tec.get(id)}º técnico mais visto</div></div>` : ""}
+          <div class="kpi"><div class="val">${js.length}</div><div class="nome">Jogos vistos</div>${rg.campo.get(id) ? `<div class="sub">${rg.campo.get(id)}º que ${quemViu} mais ${verbo} jogar</div>` : ""}</div>
+          ${golsPro.length ? `<div class="kpi"><div class="val">${golsPro.length}</div><div class="nome">Gols vistos</div><div class="sub">${rg.gols.get(id)}º artilheiro visto ${porQuem}${gols.length - golsPro.length ? ` · +${gols.length - golsPro.length} contra` : ""}</div></div>` : ""}
+          ${comoTec ? `<div class="kpi"><div class="val">${comoTec}</div><div class="nome">Jogos como técnico</div><div class="sub">${rg.tec.get(id)}º técnico mais visto ${porQuem}</div></div>` : ""}
         </div>
         <div class="lados">${cardLado("pelo", `Pelo ${refN}`, "pelo")}${cardLado("contra", `Contra o ${refN}`, "contra")}${cardLado("outro", `Outros jogos`, "outro")}</div>
-        <div class="pessoas-lista">${fam.map(([p, n]) => `<span class="chip" style="cursor:default">${ini(p.id)} ${esc(p.nome)} · ${n}</span>`).join("")}</div>
+        <div class="pessoas-lista filtro-pessoas">${fam.map(([p, n]) => `<button class="chip ${sel.includes(p.id) ? "on" : ""}" data-jogpessoa="${p.id}" title="${sel.includes(p.id) ? "Tirar do filtro" : "Ver só os jogos com " + esc(p.nome)}">${ini(p.id)} ${esc(p.nome)} · ${n}</button>`).join("")}${sel.length ? `<button class="btn-link" data-jogpessoa="0">ver todos</button>` : ""}</div>
+        <p class="dica" style="margin:6px 0 0">${sel.length ? `Mostrando só os jogos em que ${quemViu} ${sel.length > 1 ? "estavam juntos" : "estava"}.` : "Clique num nome para ver os números só dos jogos com essa pessoa."}</p>
         <div class="linha-filtro" style="margin-top:12px">
           <button class="btn" ${aplicarAttr({ jogador: id }, "jogos", false)}>Jogos com ele em campo</button>
           ${golsPro.length ? `<button class="btn" ${aplicarAttr({ artilheiro: id }, "jogos", false)}>Jogos com gol dele</button><button class="btn" ${aplicarAttr({ artilheiro: id }, "estatisticas", false)}>Estatísticas dos gols dele</button>` : ""}
@@ -1634,7 +1676,7 @@ function abrirJogador(id) {
           ${linhas.map(({ g, mins }) => `<tr class="clic" data-jogo="${g.id}"><td style="white-space:nowrap">${dataJogo(g)}</td><td>${badge(g, timeEm.get(g.id))}</td><td>${placarCurto(g)}</td><td><span class="tag-lado ${lado(g)}">${esc(nt(timeEm.get(g.id)))}${lado(g) === "contra" ? ` · contra o ${refN}` : ""}</span></td><td><div class="mins">${mins.map(m => `<span class="min-chip">${m.min == null ? "sem minuto" : fmtMin(m)}</span>`).join("")}${mins.length > 1 ? `<span class="meta" style="margin-left:4px">${mins.length} gols</span>` : ""}</div></td></tr>`).join("")}
         </table></div></div>`;
   })() : ""}
-      <div><h3>Jogos que a família viu <small class="meta" style="font-weight:500">${js.length} · o V/E/D é do time em que ele jogou</small></h3><div>
+      <div><h3>Jogos que ${quemViu} ${verbo} <small class="meta" style="font-weight:500">${js.length} · o V/E/D é do time em que ele jogou</small></h3><div>
         ${[["pelo", `Pelo ${refN}`], ["contra", `Contra o ${refN}`], ["outro", "Outros jogos"]].filter(([k]) => grupos[k].length).map(([k, t]) => `<div class="sub-lado ${k}">${t} <span class="meta">· ${grupos[k].length}${k !== "pelo" && timesDe(k) ? " · pelo " + timesDe(k) : ""}</span></div><div class="lista-jogos rolagem-lista" style="max-height:330px">${[...grupos[k]].reverse().map(g => linhaJogo(g, timeEm.get(g.id))).join("")}</div>`).join("")}
       </div></div>
     </div>`;
@@ -1760,6 +1802,7 @@ function renderGaleria() {
   const anos = [...new Set(todas.map(f => f.jogo.ano))].sort((a, b) => b - a);
   const fotos = todas.filter(f =>
     estado.galPessoas.every(p => f.pessoas.has(p)) &&
+    (!estado.galSo || !estado.galPessoas.length || f.pessoas.size === estado.galPessoas.length) &&
     (!estado.galJogo || f.jogo.id === +estado.galJogo) &&
     (!estado.galAno || f.jogo.ano === +estado.galAno));
   const ids = fotos.map(f => f.id).join(",");
@@ -1770,10 +1813,11 @@ function renderGaleria() {
         <select id="gal-fam"><option value="">Família…</option>${pessoasComFoto.filter(p => p.familia && !estado.galPessoas.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>
         <select id="gal-outros"><option value="">Outras pessoas…</option>${pessoasComFoto.filter(p => !p.familia && !estado.galPessoas.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>
         ${estado.galPessoas.map(id => `<button class="chip chip-ativo" data-galpessoa="${id}" title="Tirar do filtro">${esc(nomePessoa(id))} <span class="x">×</span></button>`).join("")}
+        ${estado.galPessoas.length ? `<button class="chip ${estado.galSo ? "on" : ""}" data-galso title="Mostrar só as fotos em que aparecem apenas as pessoas escolhidas">Só esses</button>` : ""}
         ${estado.galPessoas.length > 1 ? `<button class="btn-link" data-gallimpar>limpar</button>` : ""}</div>
       <div class="linha-filtro"><span class="rotulo-mini">Jogo</span><select id="gal-jogo" style="max-width:420px"><option value="">todos os jogos</option>${jogosComFoto.map(g => `<option value="${g.id}" ${+estado.galJogo === g.id ? "selected" : ""}>${dataJogo(g)} · ${placarCurto(g)} (${g.fotos.length})</option>`).join("")}</select>
       <span class="rotulo-mini" style="margin-left:10px">Ano</span><select id="gal-ano"><option value="">todos</option>${anos.map(a => `<option ${+estado.galAno === a ? "selected" : ""}>${a}</option>`).join("")}</select>
-      ${estado.galPessoas.length > 1 ? `<span class="meta">mostrando fotos com todas as pessoas escolhidas juntas</span>` : ""}</div>
+      ${estado.galPessoas.length ? `<span class="meta">${estado.galSo ? `fotos só com ${estado.galPessoas.length > 1 ? "essas pessoas" : "essa pessoa"}, sem mais ninguém marcado` : estado.galPessoas.length > 1 ? "fotos com todas as pessoas escolhidas juntas" : ""}</span>` : ""}</div>
     </div>
     ${fotos.length ? `<div class="galeria">${fotos.map(f => `<figure data-foto="${f.id}" data-lista="${ids}">${imgDrive(f.drive, 400)}<figcaption><b>${dataJogo(f.jogo)}</b>${esc(nt(f.jogo.m))} ${num(f.jogo.gm)}×${num(f.jogo.gv)} ${esc(nt(f.jogo.v))}</figcaption></figure>`).join("")}</div>` : `<div class="vazio">Nenhuma foto com esses filtros.</div>`}`;
 }

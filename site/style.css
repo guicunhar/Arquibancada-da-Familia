@@ -305,6 +305,9 @@ table.tab th.ord.asc::after { content: " ↑"; }
 .pessoas-lista .chip { cursor: default; padding: 3px 10px 3px 3px; }
 .pessoas-lista .chip.so-tag { padding: 3px 11px; background: var(--linha-2); color: var(--suave); min-height: 32px; }
 .pessoas-lista .chip:hover { border-color: var(--linha); }
+.filtro-pessoas .chip { cursor: pointer; }
+.filtro-pessoas .chip:hover { border-color: var(--fraco); }
+.filtro-pessoas .chip.on, .filtro-pessoas .chip.on:hover { background: var(--verde); border-color: var(--verde); color: #fff; }
 
 .perfil { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding: 28px; }
 .perfil .img { width: 168px; height: 168px; border-radius: var(--r-2); overflow: hidden; background: var(--linha-2); display: grid; place-items: center; }
