@@ -460,7 +460,40 @@ const COM_FILTRO = new Set(["jogos", "estatisticas", "estadios", "jogadores"]);
 
 function renderAba() {
   ABAS[estado.aba]();
+  encaixar($("#conteudo"));
 }
+
+function encaixar(raiz) {
+  if (!raiz) return;
+  for (const gr of raiz.querySelectorAll(".grade.g2, .grade.g3")) {
+    if (!gr._itens) gr._itens = [...gr.children];
+    const itens = gr._itens;
+    gr.classList.remove("encaixada");
+    gr.replaceChildren(...itens);
+    const n = getComputedStyle(gr).gridTemplateColumns.split(" ").filter(Boolean).length;
+    if (n < 2 || itens.length <= n) continue;
+    const gap = parseFloat(getComputedStyle(gr).rowGap) || 0;
+    const alturas = itens.map(el => el.getBoundingClientRect().height);
+    const cols = Array.from({ length: n }, () => {
+      const d = document.createElement("div");
+      d.className = "encaixe-col";
+      return d;
+    });
+    const soma = new Array(n).fill(0);
+    itens.forEach((el, i) => {
+      const k = soma.indexOf(Math.min(...soma));
+      cols[k].appendChild(el);
+      soma[k] += alturas[i] + gap;
+    });
+    gr.replaceChildren(...cols);
+    gr.classList.add("encaixada");
+  }
+}
+let esperaEncaixe = null;
+window.addEventListener("resize", () => {
+  clearTimeout(esperaEncaixe);
+  esperaEncaixe = setTimeout(() => encaixar($("#conteudo")), 150);
+});
 
 function ini(p) {
   const pp = S.pessoas.get(p);
