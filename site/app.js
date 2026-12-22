@@ -44,7 +44,7 @@ function filtrosPadrao() {
     res: [], gpMin: null, gpMax: null, gcMin: null, gcMax: null, sdMin: null, sdMax: null, tgMin: null, tgMax: null,
     golLado: "qualquer", minDe: null, minAte: null, perGol: "", golDec: "", virada: false, saiuAtras: false, sofreuVirada: false,
     jogador: null, artilheiro: null, tecnico: null, arbitro: null,
-    historico: false, comFotos: false, pubMin: null, texto: "", estModo: "time"
+    historico: false, comFotos: false, pubMin: null, texto: "", buscaEm: "", estModo: "time"
   };
 }
 
@@ -294,11 +294,29 @@ function golsVisiveis(g) {
 }
 
 let textoCache = new Map();
-function textoJogo(g) {
-  if (!textoCache.has(g.id)) {
-    textoCache.set(g.id, norm([nt(g.m), nt(g.v), g.est?.nome, g.est?.apelido, g.est?.cidade?.cidade, g.camp, g.obs, g.mm?.fase, dataJogo(g)].join(" ")));
-  }
-  return textoCache.get(g.id);
+const BUSCA_EM = [
+  ["", "Tudo", "Buscar time, estádio, cidade, observação…"],
+  ["time", "Time", "Nome do time"],
+  ["estadio", "Estádio", "Nome ou apelido do estádio"],
+  ["cidade", "Cidade do estádio", "Cidade, estado ou país"],
+  ["camp", "Campeonato/fase", "Campeonato ou fase"],
+  ["jogador", "Jogador/técnico", "Nome do jogador ou técnico"],
+  ["obs", "Observação", "Texto da observação"]
+];
+function camposBusca(g, em) {
+  const cid = g.est?.cidade;
+  if (em === "time") return [nt(g.m), nt(g.v)];
+  if (em === "estadio") return [g.est?.nome, g.est?.apelido];
+  if (em === "cidade") return [cid?.cidade, cid?.estado, cid?.pais];
+  if (em === "camp") return [g.camp, g.mm?.fase];
+  if (em === "obs") return [g.obs];
+  if (em === "jogador") return [...g.emCampo, ...g.tecs.values(), ...g.gols.map(x => x.jog)].map(nomeJog);
+  return [nt(g.m), nt(g.v), g.est?.nome, g.est?.apelido, cid?.cidade, g.camp, g.obs, g.mm?.fase, dataJogo(g)];
+}
+function textoJogo(g, em = F.buscaEm || "") {
+  const chave = g.id + "|" + em;
+  if (!textoCache.has(chave)) textoCache.set(chave, norm(camposBusca(g, em).filter(Boolean).join(" | ")));
+  return textoCache.get(chave);
 }
 
 function passa(g) {
@@ -596,7 +614,7 @@ function renderBarra() {
         <button data-escopo="time" class="${F.escopo === "time" ? "on" : ""}">Um time…</button>
       </div>
       ${F.escopo === "time" ? `<select id="sel-time"><option value="">escolha o time</option>${times.map(t => `<option value="${t.id}" ${F.time === t.id ? "selected" : ""}>${esc(t.nome)} (${t.n})</option>`).join("")}</select>` : ""}
-      <input type="search" id="busca" placeholder="Buscar time, estádio, observação…" value="${esc(F.texto)}" style="width:220px">
+      <span class="busca-junta"><select id="busca-em" title="Onde buscar">${BUSCA_EM.map(([v, nome]) => `<option value="${v}" ${(F.buscaEm || "") === v ? "selected" : ""}>${nome}</option>`).join("")}</select><input type="search" id="busca" placeholder="${(BUSCA_EM.find(b => b[0] === (F.buscaEm || "")) || BUSCA_EM[0])[2]}" value="${esc(F.texto)}"></span>
       <button class="btn btn-filtros" id="abrir-gaveta">${ICO.filtro} Mais filtros ${ativos.length ? `<span class="n">${ativos.length}</span>` : ""}</button>
       ${ativos.length || F.pessoas.length || F.escopo !== "todos" ? `<button class="btn-link" id="limpar">limpar tudo</button>` : ""}
     </div>
@@ -913,6 +931,7 @@ function ligarEventos() {
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.id === "sel-modo") { F.modo = t.value; aplicar(); return; }
+    if (t.id === "busca-em") { F.buscaEm = t.value; aplicar(); const b = $("#busca"); if (b) b.focus(); return; }
     if (t.id === "sel-time") { F.time = t.value ? +t.value : null; F.ref = F.time ?? FLU; aplicar(); return; }
     if (t.id === "sel-ref") { F.ref = t.value ? +t.value : FLU; aplicar(); return; }
     if (t.id === "sel-dim") { estado.dim = t.value; estado.expOrd = { col: null, asc: false }; renderExplorador(); return; }

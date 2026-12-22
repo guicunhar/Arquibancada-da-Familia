@@ -448,3 +448,8 @@ table.tab.compacta td:nth-child(2) { min-width: 0; }
 .sub-abas button.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--grena); border-radius: 2px 2px 0 0; }
 .est-painel > .secao:first-child, .est-painel > .kpis + .secao { margin-top: 0; }
 .est-painel > .kpis + .secao { margin-top: 32px; }
+
+.busca-junta { display: inline-flex; align-items: stretch; }
+.busca-junta select { border-radius: var(--r-1) 0 0 var(--r-1); border-right: 0; background: var(--linha-2); color: var(--suave); max-width: 180px; }
+.busca-junta input { border-radius: 0 var(--r-1) var(--r-1) 0; width: 240px; }
+@media (max-width: 640px) { .busca-junta input { width: 150px; } }
