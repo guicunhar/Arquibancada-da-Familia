@@ -1488,35 +1488,9 @@ function renderJogadores() {
   const lista = filtrados();
   const R = F.ref;
   const refN = esc(nt(R));
-  const lado = estado.lado;
-  const ladoOk = (g, t) => lado === "todos" || (lado === "ref" ? t === R : !!rel(g) && t !== R);
-  const emCampo = new Map(), times = new Map(), artil = new Map(), tecs = new Map(), contra = new Map();
-  const somaTime = (id, t) => { if (!times.has(id)) times.set(id, new Map()); times.get(id).set(t, (times.get(id).get(t) || 0) + 1); };
-  for (const g of lista) {
-    for (const [t, ids] of g.escal) {
-      if (!ladoOk(g, t)) continue;
-      for (const id of ids) { emCampo.set(id, (emCampo.get(id) || 0) + 1); somaTime(id, t); }
-    }
-    for (const [t, id] of g.tecs) if (ladoOk(g, t)) { tecs.set(id, (tecs.get(id) || 0) + 1); somaTime(id, t); }
-    for (const x of golsVisiveis(g)) {
-      if (!x.jog || !ladoOk(g, x.time)) continue;
-      if (x.contra) contra.set(x.jog, (contra.get(x.jog) || 0) + 1);
-      else artil.set(x.jog, (artil.get(x.jog) || 0) + 1);
-    }
-  }
-  const timeDe = id => { const m = times.get(id); if (!m) return ""; return nt([...m].sort((a, b) => b[1] - a[1])[0][0]); };
-  const lst = (m, cls, vazio) => listaRank(
-    [...m].sort((a, b) => b[1] - a[1] || nomeJog(a[0]).localeCompare(nomeJog(b[0]), "pt-BR")),
-    id => `${rotJog(id)} <span class="meta">· ${esc(timeDe(id))}</span>`, attrJog, cls, vazio);
   $("#conteudo").innerHTML = `
     <div class="cabeca"><div><h1>Jogadores</h1><p>${tituloQuem()} · ${lista.length} jogos</p></div>
-      <div class="linha-filtro"><input type="search" id="busca-jogador" list="dl-jogadores" placeholder="Procurar jogador ou técnico" style="width:280px">
-      <div class="segmentado"><button data-lado="todos" class="${lado === "todos" ? "on" : ""}">Todos</button><button data-lado="ref" class="${lado === "ref" ? "on" : ""}">Pelo ${refN}</button><button data-lado="adv" class="${lado === "adv" ? "on" : ""}">Contra o ${refN}</button></div></div></div>
-    <div class="grade g2">
-      ${bloco(`Artilheiros vistos <small class="meta">${artil.size}</small>`, lst(artil, "bvd", "Nenhum gol aqui."))}
-      ${bloco(`Quem mais jogou <small class="meta">${emCampo.size}</small>`, lst(emCampo, "bg", "Sem escalações registradas aqui."))}
-      ${bloco(`Técnicos mais vistos <small class="meta">${tecs.size}</small>`, lst(tecs, "bg", "Sem técnicos registrados aqui."))}
-    </div>
+      <div class="linha-filtro"><input type="search" id="busca-jogador" list="dl-jogadores" placeholder="Procurar jogador ou técnico" style="width:280px"></div></div>
     ${tabelasExtrasJogadores(lista, R, refN)}`;
 }
 
@@ -1550,11 +1524,11 @@ function tabelasExtrasJogadores(lista, R, refN) {
       <tr><th class="num">#</th><th>Jogador</th><th class="num">Pelo ${refN}</th><th class="num">Contra</th><th>Contra o ${refN} por</th></tr>
       ${ambos.map(([id, o], i) => `<tr class="clic" data-jogador="${id}"><td class="num pos">${psA[i]}º</td><td>${rotJog(id)}</td><td class="num" style="color:var(--v)"><b>${o.pelo}</b></td><td class="num" style="color:var(--d)"><b>${o.contra}</b></td><td class="meta">${nomesTimes(o.contraTimes)}</td></tr>`).join("")}
     </table></div>` : `<div class="vazio">Nenhum jogador foi visto jogando pelo e contra o ${refN} aqui.</div>`;
-  return `<div class="secao grade g2">
+  return `<div class="grade g2">
       ${bloco(`Por mais times diferentes <small class="meta">${varios.length}</small>`, tabV)}
       ${bloco(`Pelo e contra o ${refN} <small class="meta">${ambos.length}</small>`, tabA)}
     </div>
-    <p class="meta" style="margin-top:10px">Estas duas listas usam as escalações de todos os jogos filtrados, independente do botão Todos / Pelo / Contra.</p>`;
+`;
 }
 
 let RANK_GLOBAL = null;
