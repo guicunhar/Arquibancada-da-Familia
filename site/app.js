@@ -1138,16 +1138,17 @@ function renderEstat() {
       ${bloco("Dias do mês", listaVED(agrupar(lista, g => g.dia), k => `Dia ${k}`, k => aplicarAttr(patchEst({ dias: [k] })), total))}
     </div>`;
 
-  const familia = FAMILIA.map(p => {
+  const familia = FAMILIA.filter(p => !F.pessoas.includes(p.id)).map(p => {
     const js = lista.filter(g => g.pres.has(p.id));
     return { p, js, o: resumo(js) };
   }).filter(x => x.js.length).sort((a, b) => b.js.length - a.js.length);
+  const juntoCom = F.pessoas.map(nomePessoa).map(esc).join(" e ");
   const psFam = posicoes(familia.map(x => x.js.length));
   const tabelaFamilia = total
     ? `<table class="tab"><tr><th class="num">#</th><th>Pessoa</th><th class="num">Jogos</th><th class="num">Gols vistos</th><th class="num">Estádios</th><th class="num">Times vistos</th></tr>
-      ${familia.map(({ p, js }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td>${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num">${js.reduce((s, g) => s + (g.gm ?? 0) + (g.gv ?? 0), 0)}</td><td class="num">${new Set(js.map(g => g.est?.id).filter(Boolean)).size}</td><td class="num">${new Set(js.flatMap(g => [g.m, g.v])).size}</td></tr>`).join("")}</table>`
+      ${familia.map(({ p, js }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td class="pessoa-td">${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num">${js.reduce((s, g) => s + (g.gm ?? 0) + (g.gv ?? 0), 0)}</td><td class="num">${new Set(js.map(g => g.est?.id).filter(Boolean)).size}</td><td class="num">${new Set(js.flatMap(g => [g.m, g.v])).size}</td></tr>`).join("")}</table>`
     : `<table class="tab"><tr><th class="num">#</th><th>Pessoa</th><th class="num">Jogos</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">Aprov.</th><th class="num">Gols pró</th><th class="num">Gols contra</th></tr>
-      ${familia.map(({ p, js, o }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td>${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num" style="color:var(--v)">${o.V}</td><td class="num" style="color:var(--e)">${o.E}</td><td class="num" style="color:var(--d)">${o.D}</td><td class="num"><b>${pct(o.aprov)}</b></td><td class="num">${o.gp}</td><td class="num">${o.gc}</td></tr>`).join("")}</table>`;
+      ${familia.map(({ p, js, o }, i) => `<tr class="clic" ${aplicarAttr({ pessoas: [p.id] }, "estatisticas")}><td class="num pos">${psFam[i]}º</td><td class="pessoa-td">${ini(p.id)} ${esc(p.nome)}</td><td class="num"><b>${js.length}</b></td><td class="num" style="color:var(--v)">${o.V}</td><td class="num" style="color:var(--e)">${o.E}</td><td class="num" style="color:var(--d)">${o.D}</td><td class="num"><b>${pct(o.aprov)}</b></td><td class="num">${o.gp}</td><td class="num">${o.gc}</td></tr>`).join("")}</table>`;
   const familiaAprov = total ? "" : (() => {
     const ord = familia.filter(x => x.o.n).sort((a, b) => b.o.aprov - a.o.aprov || b.js.length - a.js.length);
     const ps = posicoes(ord.map(x => Math.round(x.o.aprov * 1000)));
@@ -1188,9 +1189,9 @@ function renderEstat() {
     <div class="secao"><h2>Ao longo dos anos</h2><div class="cartao pad">${graficoAnos}</div></div>
     ${listasGrupo}
     ${secaoMataMata(lista, total)}
-    <div class="secao grade ${total ? "" : "g2"}">
-      ${bloco(total ? "A família na arquibancada" : `A família nos jogos do ${refN}`, `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>`)}
-      ${familiaAprov}
+    <div class="secao">
+      ${bloco(F.pessoas.length ? `Quem mais foi junto com ${juntoCom}` : total ? "A família na arquibancada" : `A família nos jogos do ${refN}`,
+        familia.length ? `<div class="rolagem rolagem-lista">${tabelaFamilia}</div>` : `<div class="vazio">Ninguém mais da família estava nesses jogos.</div>`)}
     </div>
     <div class="secao"><h2>Curiosidades</h2>${curiosidades(lista, total)}</div>
     <div class="secao" id="explorador"></div>`;
