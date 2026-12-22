@@ -378,8 +378,8 @@ function telaFicha(no) {
     return "Dados do jogo salvos.";
   });
 
-  corpo.append(linha(campo("Árbitro", arbitro, "c6"), campo("Ou cadastre um árbitro novo", novoArbitro, "c6", "Se preencher aqui, vale este.")),
-    linha(campo("Público", publico, "c4"), campo("Vídeo", video, "c8")), linha(campo("Observação", observacao)), salvar.no);
+  corpo.append(linha(campo("Observação", observacao)), linha(campo("Árbitro", arbitro, "c6"), campo("Ou cadastre um árbitro novo", novoArbitro, "c6", "Se preencher aqui, vale este.")),
+    linha(campo("Público", publico, "c4"), campo("Vídeo", video, "c8")), salvar.no);
   no.append(linha(campo("Jogo", jogo)), corpo);
   desenhar();
   return tela;
@@ -1011,7 +1011,7 @@ function telaPartida(no) {
 }
 
 const TELAS = [
-  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["gols", "Gols", telaGols], ["ficha", "Árbitro, público e vídeo", telaFicha], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
+  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["gols", "Gols", telaGols], ["ficha", "Observação, árbitro, público e vídeo", telaFicha], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
     ["mata", "Mata-mata", telaMata], ["historico", "Jogo histórico", telaHistorico]]],
   ["Listas", [["jogador", "Jogador / Técnico", telaJogador], ["pessoa", "Pessoa", telaPessoa], ["time", "Time", telaTime], ["estadio", "Estádio", telaEstadio],
     ["cidade", "Cidade", telaCidade], ["campeonato", "Campeonato", telaCampeonato]]],
