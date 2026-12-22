@@ -1206,11 +1206,12 @@ function renderEstat() {
         ${bloco(total ? "Quem mais jogou" : `Quem mais jogou pelo ${refN}`, top3(ordJ(contar(jogBase, o => o.id)), rotJog, attrJog, "bg"))}
         ${bloco("Estádios", top3(estTop, k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), "bg"))}
       </div>`],
-    ["gols", "Gols e placares", () => `
+    ["gols", "Gols, placares e campeonatos", () => `
       <div class="secao"><h2>Gols minuto a minuto <small>${gols.length} gols${F.artilheiro != null ? " de " + esc(nomeJog(F.artilheiro)) : ""}</small><span style="margin-left:auto">${graficoGranMin}</span></h2><div class="cartao pad">${graficoMin}</div></div>
-      <div class="secao grade g2">
+      <div class="secao grade g3">
         ${bloco("Placares", listaVED(agrupar(lista, placar), k => k, attrPlacar, total))}
         ${bloco("Gols por jogo", listaVED(agrupar(lista, g => g.gm == null ? null : (g.gm ?? 0) + (g.gv ?? 0)), k => `${k} gol${k === 1 ? "" : "s"}`, k => aplicarAttr(patchEst({ tgMin: k, tgMax: k })), total))}
+        ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
       </div>`],
     ["jogadores", "Jogadores, técnicos e árbitros", () => `
       ${listasJog}
@@ -1224,7 +1225,6 @@ function renderEstat() {
           ? listaVED(agrupar(lista, g => [g.m, g.v]), k => esc(nt(k)), k => aplicarAttr({ escopo: "time", time: k }), true)
           : listaVED(agrupar(lista, g => rel(g).adv), k => esc(nt(k)), k => aplicarAttr(patchEst({ escopo: "time", time: k })), false))}
         ${bloco("Estádios", listaVED(agrupar(lista, g => g.est?.id), k => esc(S.estadios.get(k)?.curto), k => aplicarAttr(patchEst({ estadio: k })), total))}
-        ${bloco("Campeonatos", listaVED(agrupar(lista, g => g.campId), k => esc(S.camps.get(k)), k => aplicarAttr(patchEst({ camps: [k] })), total))}
         ${bloco("Cidades dos estádios", listaVED(agrupar(lista, g => g.est?.cidade?.id), k => esc(cidadeTxt(S.cidades.get(k))), k => aplicarAttr(patchEst({ cidade: k })), total))}
         ${bloco(total ? "Cidades dos times" : "Cidades dos adversários", listaVED(agrupar(lista, g => total ? [...new Set([S.times.get(g.m)?.cidade?.id, S.times.get(g.v)?.cidade?.id].filter(x => x != null))] : S.times.get(rel(g).adv)?.cidade?.id ?? null), k => esc(cidadeTxt(S.cidades.get(k))), null, total))}
       </div>`],
