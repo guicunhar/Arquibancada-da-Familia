@@ -77,18 +77,43 @@ def exportar():
           f"{os.path.getsize(SAIDA) // 1024} KB")
 
 
+def versionar():
+    caminho = os.path.join(PASTA, "site", "index.html")
+    with open(caminho, encoding="utf-8") as f:
+        html = f.read()
+    v = datetime.now().strftime("%Y%m%d%H%M%S")
+    html = re.sub(r'href="style\.css(\?v=\d+)?"', f'href="style.css?v={v}"', html)
+    html = re.sub(r'src="app\.js(\?v=\d+)?"', f'src="app.js?v={v}"', html)
+    with open(caminho, "w", encoding="utf-8") as f:
+        f.write(html)
+
+
 def publicar():
     hora = datetime.now().strftime("%d/%m/%Y %H:%M")
-    subprocess.run(["git", "add", "-A", "site"], cwd=PASTA, check=True)
+    subprocess.run(["git", "add", "-u"], cwd=PASTA, check=True)
+    subprocess.run(["git", "add", "-A", "site", "cadastros", "sincronizar.py", "sincronizar.bat"], cwd=PASTA, check=True)
     feito = subprocess.run(["git", "commit", "-m", f"Atualiza dados do site ({hora})"], cwd=PASTA)
     if feito.returncode != 0:
-        print("Nada mudou desde a última publicação.")
+        print("Nada novo nos dados. Enviando o que estiver pendente...")
+    junta = subprocess.run(["git", "pull", "--rebase", "-X", "theirs", "origin", "main"], cwd=PASTA)
+    if junta.returncode != 0:
+        subprocess.run(["git", "rebase", "--abort"], cwd=PASTA)
+        print("Não consegui juntar com o que está no GitHub. Veja a mensagem acima.")
         return
-    subprocess.run(["git", "push"], cwd=PASTA, check=True)
+    envio = subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=PASTA)
+    if envio.returncode != 0:
+        print("Não consegui enviar para o GitHub. Veja a mensagem acima.")
+        return
     print("Publicado! O site atualiza em 1 ou 2 minutos.")
 
 
 if __name__ == "__main__":
+    if "--publicar" in sys.argv:
+        from sincronizar import sincronizar
+        if not sincronizar():
+            print("Nada foi publicado.")
+            sys.exit(1)
     exportar()
+    versionar()
     if "--publicar" in sys.argv:
         publicar()

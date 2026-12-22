@@ -5,3 +5,6 @@ app_debug/token.json
 __pycache__/
 *.pyc
 *.db
+copias/
+.banco_sync
+*.db.baixando

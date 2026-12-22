@@ -2,10 +2,11 @@
 
 ```
 proj_futebol_familia/
-├── proj_futebol_familia.db   ← o banco (continua só no seu computador)
+├── proj_futebol_familia.db   ← cópia do banco (o oficial fica no GitHub, ramo banco)
 ├── app_debug/                ← app Streamlit para cadastrar e conferir o banco
 │   └── main.py               (rode com: streamlit run app_debug/main.py)
 ├── exportar_site.py          ← gera docs/dados.json a partir do banco
+├── sincronizar.bat          ← iguala o banco do computador e o do GitHub
 ├── publicar_site.bat         ← exporta e manda para o GitHub (site atualizado)
 ├── previa_site.bat           ← abre o site no seu computador antes de publicar
 └── docs/                     ← o site (HTML + JS + dados.json)
@@ -46,6 +47,29 @@ No GitHub grátis o repositório do Pages precisa ser **público**: qualquer pes
 o link consegue ver os jogos, nomes e o `dados.json`. Se preferir fechar com senha,
 dá para usar o **Cloudflare Pages** (aceita repositório privado, pasta de saída `docs`)
 com o **Cloudflare Access**, que é grátis para até 50 pessoas e pede login por e-mail.
+
+## Cadastros pelo navegador
+
+https://guicunhar.github.io/arquibancada-da-familia/cadastros/ funciona em qualquer
+computador e no celular. Na primeira vez em cada aparelho, cole uma chave do GitHub
+(fine-grained token só deste repositório, com Contents: Read and write).
+
+O banco oficial fica no GitHub, no ramo `banco`. Cada cadastro feito na página vira uma
+versão nova lá. O botão "Publicar no site" atualiza o site da família.
+
+### Usando o banco no computador (DB Browser, Streamlit, Claude)
+
+1. Rode `sincronizar.bat` antes, para baixar a versão mais nova.
+2. Altere o banco, salve e feche.
+3. Rode `sincronizar.bat` de novo, para enviar.
+
+Se o banco tiver mudado nos dois lugares, ele pergunta qual fica e guarda o outro na pasta
+`copias`. O `publicar_site.bat` já sincroniza antes de publicar.
+
+### Fotos pela página
+
+Para enviar fotos ao Drive, crie uma vez um ID do cliente OAuth do tipo "Aplicativo da Web"
+no Google Cloud, com a origem `https://guicunhar.github.io`, e cole o ID na tela Foto.
 
 ## Fotos
 

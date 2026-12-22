@@ -176,6 +176,8 @@ function acao(rotulo, fazer, primario = true) {
   const botao = el("button", { type: "button", classe: "btn" + (primario ? " btn-primario" : "") }, rotulo);
   botao.addEventListener("click", async () => {
     botao.disabled = true;
+    botao.textContent = "Salvando…";
+    motivo = rotulo;
     area.replaceChildren();
     try {
       const r = await fazer(area);
@@ -184,6 +186,7 @@ function acao(rotulo, fazer, primario = true) {
       avisar(area, "erro", e.message || String(e));
     }
     botao.disabled = false;
+    botao.textContent = rotulo;
   });
   return { botao, area, no: el("div", {}, el("div", { classe: "acoes" }, botao), area) };
 }

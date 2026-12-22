@@ -290,7 +290,7 @@ function telaFoto(no) {
   const imagemLink = el("img", { classe: "previa", hidden: true, alt: "Pré-visualização", referrerPolicy: "no-referrer" });
   const grade = el("div", { classe: "fotos" });
   const salvas = el("div");
-  const entrada = el("input", { type: "file", multiple: true, accept: ".jpg,.jpeg,.png,.heic,.webp", onchange: () => { juntar(entrada.files); entrada.value = ""; } });
+  const entrada = el("input", { type: "file", multiple: true, accept: "image/*", onchange: () => { juntar(entrada.files); entrada.value = ""; } });
   const solta = el("label", { classe: "solta" }, entrada, "Arraste as fotos para cá ou clique para escolher");
   solta.addEventListener("dragover", e => { e.preventDefault(); solta.classList.add("sobre"); });
   solta.addEventListener("dragleave", () => solta.classList.remove("sobre"));
@@ -317,7 +317,7 @@ function telaFoto(no) {
   }
   function juntar(lista) {
     for (const f of lista) {
-      if (/\.(jpe?g|png|heic|webp)$/i.test(f.name)) arquivos.push({ f, graus: 0, url: URL.createObjectURL(f) });
+      if (f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name)) arquivos.push({ f, graus: 0, url: URL.createObjectURL(f) });
     }
     pintarFotos();
   }
@@ -755,7 +755,10 @@ function navegar() {
   document.querySelectorAll("#menu a").forEach(a => {
     const ativa = a.hash === "#" + id;
     a.classList.toggle("ativa", ativa);
-    if (ativa) a.setAttribute("aria-current", "page");
+    if (ativa) {
+      a.setAttribute("aria-current", "page");
+      if (a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 60;
+    }
     else a.removeAttribute("aria-current");
   });
   if (telaAberta !== id) window.scrollTo({ top: 0, behavior: "instant" });
@@ -763,81 +766,76 @@ function navegar() {
   if (montadas[id].tela.mostrar) montadas[id].tela.mostrar();
 }
 
-async function abrirArquivo(outro) {
-  let escolhido = arquivo;
-  if (outro || !escolhido) {
-    try {
-      [escolhido] = await showOpenFilePicker({ types: [{ description: "Banco SQLite", accept: { "application/octet-stream": [".db", ".sqlite", ".sqlite3"] } }] });
-    } catch (e) {
-      if (e.name === "AbortError") return;
-      throw e;
-    }
-  }
-  if (await escolhido.requestPermission({ mode: "readwrite" }) !== "granted") throw new Error("Preciso da permissão de edição para salvar no banco.");
-  const antes = arquivo;
-  arquivo = escolhido;
-  try {
-    await carregarBanco();
-  } catch (e) {
-    arquivo = antes;
-    throw e;
-  }
-  await guardar("banco", arquivo);
-  if (antes && !document.getElementById("app").hidden) return location.reload();
-  entrar();
-}
-
 function entrar() {
   document.getElementById("entrada").hidden = true;
   document.getElementById("app").hidden = false;
-  const b = document.getElementById("arquivo");
-  b.hidden = false;
-  b.textContent = arquivo.name;
-  b.title = "Trocar o arquivo do banco";
+  document.getElementById("chave").hidden = document.getElementById("publicar").hidden = false;
   navegar();
 }
 
 function telaEntrada(erro) {
+  document.getElementById("app").hidden = true;
+  document.getElementById("chave").hidden = document.getElementById("publicar").hidden = true;
   const area = document.getElementById("entrada");
-  const aviso = el("div");
-  const tentar = outro => () => abrirArquivo(outro).catch(e => avisar(aviso, "erro", e.message));
-  area.replaceChildren(el("h1", {}, arquivo ? "Abrir o banco" : "Escolha o banco"),
-    el("p", {}, arquivo ? `O navegador pede sua permissão para voltar a editar ${arquivo.name}.` : "Selecione o arquivo proj_futebol_familia.db na pasta do projeto."),
-    el("div", { classe: "botoes" }, el("button", { type: "button", classe: "btn btn-primario", onclick: tentar(false) }, arquivo ? `Abrir ${arquivo.name}` : "Escolher arquivo"),
-      arquivo && el("button", { type: "button", classe: "btn-link", onclick: tentar(true) }, "Escolher outro arquivo")),
-    aviso,
-    el("p", {}, "O banco continua no seu computador: a página lê e grava direto no arquivo, e nada dele é enviado para a internet."));
-  if (erro) avisar(aviso, "erro", erro);
+  area.hidden = false;
+  const chave = el("input", { type: "password", autocomplete: "off", placeholder: "github_pat_..." });
+  const abrir = acao("Entrar", async () => {
+    const nova = chave.value.trim();
+    if (!nova && !chaveGithub()) throw new Error("Cole a chave do GitHub.");
+    if (nova && !/^[\w-]+$/.test(nova)) throw new Error("Essa chave não parece completa. Copie de novo no GitHub.");
+    if (nova) localStorage.setItem("chave_github", nova);
+    await carregarBanco();
+    entrar();
+  });
+  chave.addEventListener("keydown", e => { if (e.key === "Enter") abrir.botao.click(); });
+  area.replaceChildren(el("h1", {}, "Cadastros da Arquibancada"),
+    el("p", {}, "O banco fica no GitHub. Para alterar deste aparelho, cole a chave de acesso. É só na primeira vez."),
+    linha(campo(chaveGithub() ? "Chave do GitHub (deixe em branco para usar a que já está aqui)" : "Chave do GitHub", chave)), abrir.no,
+    el("details", { classe: "config", style: "margin-top:28px" }, el("summary", {}, "Como criar a chave"),
+      el("ol", {},
+        el("li", {}, "Abra ", el("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, "Nova chave no GitHub"), " com a conta guicunhar."),
+        el("li", {}, "Dê um nome e escolha a validade."),
+        el("li", {}, "Em Repository access, marque Only select repositories e escolha Arquibancada-da-Familia."),
+        el("li", {}, "Em Permissions, adicione Contents e troque para Read and write."),
+        el("li", {}, "Clique em Generate token, copie e cole aqui.")),
+      el("p", { classe: "dica" }, "A chave fica guardada só neste navegador. Não mande para ninguém e não use em computador emprestado.")));
+  if (erro) avisar(abrir.area, "erro", erro);
 }
 
 async function iniciar() {
   document.getElementById("menu").append(...TELAS.flatMap(([grupo, itens]) =>
     [el("b", {}, grupo), ...itens.map(([id, titulo]) => el("a", { href: "#" + id }, titulo))]));
-  document.getElementById("arquivo").addEventListener("click", () => abrirArquivo(true).catch(e => alert(e.message)));
+  document.getElementById("chave").addEventListener("click", () => {
+    if (!confirm("Sair e apagar a chave do GitHub deste navegador?")) return;
+    localStorage.removeItem("chave_github");
+    location.reload();
+  });
+  const recado = document.getElementById("recado");
+  const publicar = document.getElementById("publicar");
+  publicar.addEventListener("click", async () => {
+    publicar.disabled = true;
+    avisar(recado, "nota", "Publicando no site…");
+    try {
+      avisar(recado, "ok", await publicarSite());
+    } catch (e) {
+      avisar(recado, "erro", "Não publiquei. " + e.message);
+    }
+    publicar.disabled = false;
+    setTimeout(() => recado.replaceChildren(), 8000);
+  });
   window.addEventListener("hashchange", navegar);
-  window.addEventListener("focus", async () => {
-    if (!db) return;
+  document.addEventListener("visibilitychange", async () => {
+    if (!db || document.hidden || Date.now() - ultimaConferida < 15000) return;
     try {
       if (await navigator.locks.request("banco-arquibancada", recarregarSeMudou)) navegar();
     } catch (_) {}
   });
   window.addEventListener("beforeunload", e => { if (Object.values(montadas).some(m => m.tela.sujo)) e.preventDefault(); });
-  if (!window.showOpenFilePicker) {
-    document.getElementById("entrada").replaceChildren(el("h1", {}, "Abra no Chrome ou no Edge do computador"),
-      el("p", {}, "Este navegador não deixa uma página gravar em arquivos do computador, e é assim que os cadastros são salvos no banco."));
-    return;
-  }
   SQL = await initSqlJs({ locateFile: f => f });
-  arquivo = await lerGuardado("banco") || null;
-  if (arquivo && await arquivo.queryPermission({ mode: "readwrite" }) === "granted") {
-    try {
-      await carregarBanco();
-      return entrar();
-    } catch (e) {
-      return telaEntrada("Não consegui abrir o banco: " + e.message);
-    }
-  }
-  telaEntrada();
+  if (!chaveGithub()) return telaEntrada();
+  document.getElementById("entrada").replaceChildren(el("div", { classe: "carregando" }, el("div", { classe: "bola" }), el("p", {}, "Abrindo o banco")));
+  await carregarBanco();
+  entrar();
 }
 
 iniciar().catch(e => telaEntrada(e.message));
