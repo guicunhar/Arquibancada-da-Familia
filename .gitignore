@@ -8,3 +8,4 @@ __pycache__/
 copias/
 .banco_sync
 *.db.baixando
+*.bak*

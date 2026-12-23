@@ -54,7 +54,7 @@ async function shaNoGithub() {
   try {
     r = await (await github("/git/trees/" + RAMO)).json();
   } catch (e) {
-    if (e.status === 404) throw new Error("O banco ainda não está no GitHub. Rode o publicar_site.bat no computador e tente de novo.");
+    if (e.status === 404) throw new Error("O banco ainda não está no GitHub. Rode o scripts/sincronizar.bat no computador e tente de novo.");
     throw e;
   }
   const item = r.tree.find(t => t.path === CAMINHO);

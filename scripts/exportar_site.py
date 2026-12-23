@@ -6,7 +6,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-PASTA = os.path.dirname(os.path.abspath(__file__))
+PASTA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.path.join(PASTA, "proj_futebol_familia.db")
 SAIDA = os.path.join(PASTA, "site", "dados.json")
 
@@ -91,7 +91,7 @@ def versionar():
 def publicar():
     hora = datetime.now().strftime("%d/%m/%Y %H:%M")
     subprocess.run(["git", "add", "-u"], cwd=PASTA, check=True)
-    subprocess.run(["git", "add", "-A", "site", "cadastros", "sincronizar.py", "sincronizar.bat"], cwd=PASTA, check=True)
+    subprocess.run(["git", "add", "-A", "site", "cadastros", "scripts"], cwd=PASTA, check=True)
     feito = subprocess.run(["git", "commit", "-m", f"Atualiza dados do site ({hora})"], cwd=PASTA)
     if feito.returncode != 0:
         print("Nada novo nos dados. Enviando o que estiver pendente...")

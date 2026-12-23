@@ -3,7 +3,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-PASTA = os.path.dirname(os.path.abspath(__file__))
+PASTA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOME = "proj_futebol_familia.db"
 DB = os.path.join(PASTA, NOME)
 ESTADO = os.path.join(PASTA, ".banco_sync")
