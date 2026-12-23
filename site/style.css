@@ -257,9 +257,12 @@ table.tab th.ord.asc::after { content: " ↑"; }
 .sem-foto { display: block; width: 100%; height: 100%; background: var(--linha-2) linear-gradient(90deg, var(--grena) 0 33.3%, #fff 33.3% 66.6%, var(--verde) 66.6%) center / 30px 22px no-repeat; }
 .iniciais { font-size: 56px; font-weight: 800; color: var(--verde); letter-spacing: -0.04em; }
 
-.hall { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.hall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .hall-item { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; padding: 12px; }
 .lista-jogos .hall-item + .hall-item { margin-top: 10px; }
+.hall-caixa { max-height: max(420px, calc(100vh - 230px)); padding: 12px; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--r-2); }
+.hall-caixa .hall-item { flex-shrink: 0; }
+@media (max-width: 980px) { .hall-caixa { max-height: 70vh; } }
 .hall-item .img { width: 112px; height: 112px; border-radius: var(--r-1); overflow: hidden; background: var(--linha-2); display: grid; place-items: center; }
 .hall-item .img img { width: 100%; height: 100%; object-fit: cover; }
 .hall-item h3 { font-size: 18px; }
@@ -377,7 +380,8 @@ td.pessoa-td .ini { margin-right: 6px; vertical-align: middle; }
 @media (max-width: 980px) {
   .linha-jogo { grid-template-columns: 84px 22px minmax(0, 1fr); }
   .lj-info, .lj-pres, .lj-extra { display: none; }
-  .g2, .g3, .hall { grid-template-columns: 1fr; }
+  .g2, .g3 { grid-template-columns: 1fr; }
+  .hall { grid-template-columns: minmax(0, 1fr); }
   .lembranca { grid-template-columns: 1fr; }
   .lembranca .foto-grande { min-height: 260px; }
   .heroi { grid-template-columns: 1fr; }

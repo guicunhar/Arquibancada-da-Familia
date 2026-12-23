@@ -2041,7 +2041,7 @@ function renderHall() {
       <label class="ordenar">De quem? <select id="sel-hall"><option value="">Família toda</option>${FAMILIA.map(p => `<option value="${p.id}" ${pid === p.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label></div>
     <div class="hall">
       <div><h2 class="h2b" style="font-size:21px">Jogos históricos <small class="meta" style="font-size:14px;text-transform:none">${jh.length}</small></h2>
-        <div class="lista-jogos" style="gap:10px">${jh.length ? [...jh].reverse().map(g => {
+        <div class="lista-jogos rolagem-lista hall-caixa">${jh.length ? [...jh].reverse().map(g => {
     const emCampo = [...g.emCampo].filter(i => S.jogadores.get(i)?.hist).map(nomeJog);
     const outros = outrosDe([g]);
     return `<div class="cartao hall-item" data-jogo="${g.id}" style="cursor:pointer">
@@ -2052,7 +2052,7 @@ function renderHall() {
             <p><b>${pid == null ? "Estavam lá" : "Também viram"}:</b> ${esc((pid == null ? familiaresNoJogo(g).map(nomePessoa) : outros).join(", ") || "ninguém mais")}</p></div></div>`;
   }).join("") : `<div class="vazio">${esc(cap(quem))} ainda não tem jogos históricos.</div>`}</div></div>
       <div><h2 class="h2b" style="font-size:21px">Jogadores históricos <small class="meta" style="font-size:14px;text-transform:none">${lj.length}</small></h2>
-        <div class="lista-jogos" style="gap:10px">${lj.length ? lj.map(([id, js], iH) => {
+        <div class="lista-jogos rolagem-lista hall-caixa">${lj.length ? lj.map(([id, js], iH) => {
     const j = S.jogadores.get(id);
     return `<div class="cartao hall-item">
             <div class="img" data-jogador="${id}" style="cursor:pointer">${j.foto ? `<img src="${esc(j.foto)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="falhaImg(this)">` : `<span class="iniciais" style="font-size:36px">${esc(j.nome.split(" ").filter(Boolean).slice(0, 2).map(x => x[0]).join(""))}</span>`}</div>
