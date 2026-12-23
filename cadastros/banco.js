@@ -182,6 +182,7 @@ function dadosDoSite() {
     gols: linhas(`SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo, id_gol FROM gols
                   ORDER BY id_jogo, minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol`),
     presenca: linhas("SELECT id_jogo, id_pessoa FROM presenca"),
+    titulos: linhas("SELECT name FROM sqlite_master WHERE name = 'jogo_titulo'").length ? linhas("SELECT id_jogo, id_campeao, titulo FROM jogo_titulo") : [],
     fotos: linhas("SELECT id_foto, id_jogo, drive_id, legenda FROM foto ORDER BY id_jogo, id_foto").map(([f, j, d, l]) => [f, j, d ? driveId(d) : null, l]),
     foto_pessoa: linhas("SELECT id_foto, id_pessoa FROM foto_pessoa")
   };
