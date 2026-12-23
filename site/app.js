@@ -1390,7 +1390,7 @@ function renderEstat() {
   if (!ABAS_EST.some(a => a[0] === estado.estAba)) estado.estAba = "resumo";
   const atual = ABAS_EST.find(a => a[0] === estado.estAba);
   $("#conteudo").innerHTML = topo + `
-    <nav class="sub-abas" aria-label="Seções das estatísticas">${ABAS_EST.map(([k, nome], i) => `${i === 5 ? `<span class="quebra"></span>` : ""}<button data-estaba="${k}" class="${k === estado.estAba ? "on" : ""}">${nome}</button>`).join("")}</nav>
+    <nav class="sub-abas" aria-label="Seções das estatísticas">${ABAS_EST.map(([k, nome], i) => `${i === 4 ? `<span class="quebra"></span>` : ""}<button data-estaba="${k}" class="${k === estado.estAba ? "on" : ""}">${nome}</button>`).join("")}</nav>
     <div class="est-painel">${atual[2]()}</div>`;
   if (estado.estAba === "explorador") renderExplorador();
 }
