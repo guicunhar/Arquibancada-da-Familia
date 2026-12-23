@@ -19,7 +19,7 @@ const SQL_PEND = `
            (SELECT COUNT(*) FROM foto f WHERE f.id_jogo = j.id_jogo
                AND NOT EXISTS (SELECT 1 FROM foto_pessoa fp WHERE fp.id_foto = f.id_foto)) AS fotos_sem_pessoa,
            (SELECT COUNT(*) FROM presenca pr WHERE pr.id_jogo = j.id_jogo) AS presencas,
-           mm.tipo_decisao, mm.id_classificado, mm.criterio, mm.id_gol_classificacao
+           mm.fase, mm.tipo_decisao, mm.id_classificado, mm.criterio, mm.id_gol_classificacao
     FROM jogos j
     LEFT JOIN jogos_mata_mata mm ON mm.id_jogo = j.id_jogo
     JOIN times m ON m.id_time = j.id_mandante
@@ -97,6 +97,8 @@ function escolherLado(rotulo) {
   };
 }
 
+const ehFinal = fase => /^final\b/i.test((fase || "").trim());
+
 function telaJogo(no) {
   const mandante = combo({ opcoes: times, texto: "Escolha o time", aoMudar: mudouTime });
   const visitante = combo({ opcoes: times, texto: "Escolha o time", aoMudar: mudouTime });
@@ -108,16 +110,18 @@ function telaJogo(no) {
   const estadio = combo({ opcoes: estadios, texto: "Escolha o estádio" });
   const camp = combo({ opcoes: campeonatos, texto: "Escolha o campeonato" });
   const quem = combo({ opcoes: familia, multi: true, texto: "Escolha as pessoas" });
+  const observacao = el("textarea", { rows: 3, placeholder: "Ex.: Rodada dupla, título, primeiro jogo de alguém" });
   const historico = marcar("Jogo histórico");
   const mata = marcar("Jogo de mata-mata", false, mudouMata);
-  const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal" });
+  const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal", oninput: mudouMata });
   const tipo = el("select", {}, ["Ida", "Volta", "Único"].map(t => el("option", {}, t)));
   const decisao = el("select", { onchange: mudouMata }, ["", "Tempo Normal", "Prorrogação", "Pênaltis"].map(t => el("option", { value: t }, t || "Em branco")));
   const classificado = el("select");
   const criterio = el("select", {}, ["", ...CRITERIOS].map(t => el("option", { value: t }, t || "Escolha o critério")));
   const campoCriterio = campo("Como a vaga foi decidida", criterio);
+  const campoClassificado = campo("Classificado", classificado, "c3");
   const blocoMata = el("div", {}, linha(campo("Fase", fase, "c3"), campo("Tipo de jogo", tipo, "c3"),
-    campo("Decidido em", decisao, "c3"), campo("Classificado", classificado, "c3"), campoCriterio));
+    campo("Decidido em", decisao, "c3"), campoClassificado, campoCriterio));
 
   function mudouTime() {
     const antes = classificado.value;
@@ -128,6 +132,8 @@ function telaJogo(no) {
   function mudouMata() {
     blocoMata.hidden = !mata.entrada.checked;
     campoCriterio.hidden = decisao.value !== "Tempo Normal";
+    campoCriterio.querySelector("label").textContent = ehFinal(fase.value) ? "Como o título foi decidido" : "Como a vaga foi decidida";
+    campoClassificado.querySelector("label").textContent = ehFinal(fase.value) ? "Campeão" : "Classificado";
   }
   function numero(campoGol) {
     const n = Number(campoGol.value);
@@ -144,9 +150,9 @@ function telaJogo(no) {
     const novo = await gravar(() => {
       const igual = consulta("SELECT id_jogo FROM jogos WHERE data = ? AND id_mandante = ? AND id_visitante = ?", [data.value, m, v]);
       if (igual.length) throw new Error(`Esse jogo já está cadastrado (id ${igual[0].id_jogo}).`);
-      const id = executar(`INSERT INTO jogos (id_mandante, gols_mandante, gols_visitante, id_visitante, id_estadio, data, horario, id_campeonato, historico)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [m, a, b, v, estadio.valor, data.value, hora.value || null, camp.valor, historico.entrada.checked ? 1 : 0]);
+      const id = executar(`INSERT INTO jogos (id_mandante, gols_mandante, gols_visitante, id_visitante, id_estadio, data, horario, id_campeonato, historico, observacao)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [m, a, b, v, estadio.valor, data.value, hora.value || null, camp.valor, historico.entrada.checked ? 1 : 0, observacao.value.trim() || null]);
       quem.valor.forEach(p => executar("INSERT INTO presenca (id_jogo, id_pessoa) VALUES (?, ?)", [id, p]));
       if (mata.entrada.checked) {
         executar(`INSERT INTO jogos_mata_mata (id_jogo, fase, tipo_jogo, tipo_decisao, id_classificado, criterio) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -162,7 +168,7 @@ function telaJogo(no) {
     quem.definir([]);
     gm.value = gv.value = 0;
     data.value = hoje();
-    hora.value = fase.value = decisao.value = criterio.value = "";
+    hora.value = observacao.value = fase.value = decisao.value = criterio.value = "";
     tipo.value = "Ida";
     historico.entrada.checked = mata.entrada.checked = false;
     mudouTime();
@@ -172,7 +178,7 @@ function telaJogo(no) {
   no.append(
     linha(campo("Mandante", mandante, "c4"), campo("Gols", gm, "c2 curto"), campo("Gols", gv, "c2 curto"), campo("Visitante", visitante, "c4")),
     linha(campo("Data", data, "c3 curto"), campo("Horário", hora, "c2 curto"), campo("Estádio", estadio, "c3"), campo("Campeonato", camp, "c4")),
-    linha(campo("Quem foi ao jogo", quem)), historico.no, mata.no, blocoMata, salvar.no);
+    linha(campo("Quem foi ao jogo", quem)), linha(campo("Observação", observacao)), historico.no, mata.no, blocoMata, salvar.no);
   mudouTime();
   mudouMata();
 }
@@ -312,7 +318,7 @@ function telaGols(no) {
     await gravar(() => {
       tirados.forEach(g => {
         if (consulta("SELECT 1 FROM jogos_mata_mata WHERE id_gol_classificacao = ?", [g]).length) {
-          throw new Error("Um dos gols que você tirou é o gol da vaga. Mude isso em Mata-mata e tente de novo.");
+          throw new Error("Um dos gols que você tirou é o gol da vaga ou do título. Mude isso em Mata-mata e tente de novo.");
         }
         executar("DELETE FROM gols WHERE id_gol = ?", [g]);
       });
@@ -377,8 +383,8 @@ function telaFicha(no) {
     return "Dados do jogo salvos.";
   });
 
-  corpo.append(linha(campo("Árbitro", arbitro, "c6"), campo("Ou cadastre um árbitro novo", novoArbitro, "c6", "Se preencher aqui, vale este.")),
-    linha(campo("Público", publico, "c4"), campo("Vídeo", video, "c8")), linha(campo("Observação", observacao)), salvar.no);
+  corpo.append(linha(campo("Observação", observacao)), linha(campo("Árbitro", arbitro, "c6"), campo("Ou cadastre um árbitro novo", novoArbitro, "c6", "Se preencher aqui, vale este.")),
+    linha(campo("Público", publico, "c4"), campo("Vídeo", video, "c8")), salvar.no);
   no.append(linha(campo("Jogo", jogo)), corpo);
   desenhar();
   return tela;
@@ -594,11 +600,12 @@ function telaMata(no) {
     const id = jogo.valor;
     if (!id) return;
     const a = consulta("SELECT mm.*, t.time AS classificado FROM jogos_mata_mata mm JOIN times t ON t.id_time = mm.id_classificado WHERE mm.id_jogo = ?", [id])[0];
+    const final = ehFinal(a.fase);
     const golsVaga = consulta(`SELECT g.*, jt.nome FROM gols g LEFT JOIN jogador_tecnico jt ON jt.id_jogador = g.id_jogador
                                WHERE g.id_time = ? AND g.id_jogo = ? ORDER BY g.minuto, COALESCE(g.acrescimo, 0), g.id_gol`, [a.id_classificado, id]);
     const criterio = el("select", {}, ["", ...CRITERIOS].map(c => el("option", { value: c }, c || "Em branco")));
     criterio.value = a.criterio || "";
-    const gol = el("select", {}, el("option", { value: "" }, golsVaga.length ? "Nenhum" : "Nenhum gol do classificado cadastrado"),
+    const gol = el("select", {}, el("option", { value: "" }, golsVaga.length ? "Nenhum" : `Nenhum gol do ${final ? "campeão" : "classificado"} cadastrado`),
       golsVaga.map(g => el("option", { value: g.id_gol }, `${minutoGol(g)} ${g.nome || "sem autor"}${g.contra ? " (contra)" : ""}`)));
     gol.value = golsVaga.some(g => g.id_gol === a.id_gol_classificacao) ? a.id_gol_classificacao : "";
     const salvar = acao("Salvar mata-mata", async () => {
@@ -606,9 +613,9 @@ function telaMata(no) {
         [criterio.value || null, Number(gol.value) || null, id]));
       return "Mata-mata atualizado.";
     });
-    corpo.append(el("p", { classe: "meta" }, `Decidido em: ${a.tipo_decisao || "—"} · Classificado: ${a.classificado}`),
-      linha(campo("Como a vaga foi decidida", criterio, "c6", "Só para vagas decididas no tempo normal."),
-        campo(`Gol que decidiu a vaga (${a.classificado})`, gol, "c6", "Deixe em branco se o time já passava sem marcar.")), salvar.no);
+    corpo.append(el("p", { classe: "meta" }, `Decidido em: ${a.tipo_decisao || "—"} · ${final ? "Campeão" : "Classificado"}: ${a.classificado}`),
+      linha(campo(final ? "Como o título foi decidido" : "Como a vaga foi decidida", criterio, "c6", `Só para ${final ? "títulos decididos" : "vagas decididas"} no tempo normal.`),
+        campo(`Gol que decidiu ${final ? "o título" : "a vaga"} (${a.classificado})`, gol, "c6", `Deixe em branco se o time já ${final ? "era campeão" : "passava"} sem marcar.`)), salvar.no);
   }
 
   no.append(vazios.no, linha(campo("Jogo decisivo", jogo)), corpo);
@@ -934,7 +941,7 @@ function pendencias(r) {
   if (r.autor_fora) p.push(["Gols", `${r.autor_fora} autor(es) de gol fora da escalação`]);
   if (r.id_arbitro === null) p.push(["Árbitro", "Árbitro em branco"]);
   if (r.publico === null) p.push(["Público", "Público em branco"]);
-  if (r.tipo_decisao === "Tempo Normal" && r.criterio === null) p.push(["Mata-mata", "Critério da vaga em branco"]);
+  if (r.tipo_decisao === "Tempo Normal" && r.criterio === null) p.push(["Mata-mata", ehFinal(r.fase) ? "Critério do título em branco" : "Critério da vaga em branco"]);
   return p;
 }
 
@@ -992,8 +999,8 @@ function telaPartida(no) {
     const dados = [["Data", r.data ? `${dataBr(r.data)} (${DIAS[new Date(r.data + "T12:00").getDay()]})` : null], ["Horário", r.horario], ["Campeonato", r.campeonato],
       ["Estádio", r.estadio && r.estadio + (r.cidade ? `, ${r.cidade} (${r.estado || r.pais})` : "")], ["Árbitro", r.arbitro],
       ["Público", r.publico === null ? null : r.publico.toLocaleString("pt-BR")], ["Quem foi", quem.join(", ")]];
-    if (mm) dados.push(["Mata-mata", [mm.fase, mm.tipo_jogo, mm.tipo_decisao, mm.classificado && "classificado: " + mm.classificado, mm.criterio && "vaga: " + mm.criterio.toLowerCase(),
-      mm.id_gol_classificacao && `gol da vaga: ${mm.autor || "?"} (${minutoGol(mm)})`].filter(Boolean).join(" · ")]);
+    if (mm) dados.push(["Mata-mata", [mm.fase, mm.tipo_jogo, mm.tipo_decisao, mm.classificado && (ehFinal(mm.fase) ? "campeão: " : "classificado: ") + mm.classificado, mm.criterio && (ehFinal(mm.fase) ? "título: " : "vaga: ") + mm.criterio.toLowerCase(),
+      mm.id_gol_classificacao && `gol ${ehFinal(mm.fase) ? "do título" : "da vaga"}: ${mm.autor || "?"} (${minutoGol(mm)})`].filter(Boolean).join(" · ")]);
     if (r.observacao) dados.push(["Observação", r.observacao]);
     if (r.video && /^https?:\/\//.test(r.video)) dados.push(["Vídeo", el("a", { href: r.video, target: "_blank", rel: "noopener" }, "Abrir")]);
     corpo.append(el("h2", {}, placar(r) + (r.historico ? " ★" : "")),
@@ -1010,7 +1017,7 @@ function telaPartida(no) {
 }
 
 const TELAS = [
-  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["gols", "Gols", telaGols], ["ficha", "Árbitro, público e vídeo", telaFicha], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
+  ["Jogo", [["jogo", "Novo jogo", telaJogo], ["escalacao", "Escalação", telaEscalacao], ["gols", "Gols", telaGols], ["ficha", "Observação, árbitro, público e vídeo", telaFicha], ["presenca", "Presença", telaPresenca], ["foto", "Foto", telaFoto],
     ["mata", "Mata-mata", telaMata], ["historico", "Jogo histórico", telaHistorico]]],
   ["Listas", [["jogador", "Jogador / Técnico", telaJogador], ["pessoa", "Pessoa", telaPessoa], ["time", "Time", telaTime], ["estadio", "Estádio", telaEstadio],
     ["cidade", "Cidade", telaCidade], ["campeonato", "Campeonato", telaCampeonato]]],

@@ -349,7 +349,7 @@ function passa(g) {
   if (F.mm === "nao" && g.mm) return false;
   if (F.fase && g.mm?.fase !== F.fase) return false;
   if (F.penaltis && g.mm?.decisao !== "Pênaltis") return false;
-  if (F.finais && !(g.mm?.fase || "").startsWith("Final")) return false;
+  if (F.finais && !ehFinal(g)) return false;
   if (F.criterio && comoDecidiu(g) !== F.criterio) return false;
   if (F.classif) {
     if (!g.mm || g.mm.classif == null || !rel(g)) return false;
@@ -564,6 +564,10 @@ function placarCurto(g) {
   return `${esc(nt(g.m))} ${num(g.gm)} × ${num(g.gv)} ${esc(nt(g.v))}`;
 }
 
+function ehFinal(g) {
+  return /^final\b/i.test((g.mm?.fase || "").trim());
+}
+
 function notaPenaltis(g) {
   if (!g.mm || !g.mm.classif) return "";
   if (g.mm.decisao === "Pênaltis") return `${nt(g.mm.classif)} nos pênaltis`;
@@ -576,7 +580,7 @@ function notaGolVaga(g) {
   const x = g.mm?.golObj;
   if (!x) return "";
   const quem = x.jog ? nomeJog(x.jog) + (x.contra ? " (contra)" : "") : "gol";
-  return `Gol da vaga: ${quem} aos ${fmtMin(x)}`;
+  return `Gol ${ehFinal(g) ? "do título" : "da vaga"}: ${quem} aos ${fmtMin(x)}`;
 }
 
 function linhaJogo(g, R = F.ref) {
@@ -1416,7 +1420,6 @@ function secaoMataMata(lista, total) {
   const mm = lista.filter(g => g.mm);
   if (!mm.length) return "";
   const dec = mm.filter(g => g.mm.classif != null);
-  const ehFinal = g => (g.mm.fase || "").startsWith("Final");
   const como = g => comoDecidiu(g) || "Não informado";
   const pens = dec.filter(g => g.mm.decisao === "Pênaltis");
   const kpi = (v, n, sub = "", attrs = "") => `<div class="kpi" ${attrs} ${attrs ? 'style="cursor:pointer"' : ""}><div class="val">${v}</div><div class="nome">${n}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
@@ -1906,7 +1909,7 @@ function abrirJogo(id, mexerHash = true) {
   const naFoto = new Set();
   g.fotos.forEach(f => f.pessoas.forEach(p => { if (!S.pessoas.get(p)?.familia) naFoto.add(p); }));
   const golsDe = t => g.gols.filter(x => x.time === t);
-  const golHtml = x => `<span><span class="minuto">${fmtMin(x)}</span> <span class="${x.jog ? "nome-jog" : ""}" ${x.jog ? `data-jogador="${x.jog}"` : ""}>${esc(x.jog ? nomeJog(x.jog) : "?")}</span>${x.contra ? " (contra)" : ""}${x.classif ? ' <span class="tag-vaga" title="Gol que decidiu a vaga no mata-mata">gol da vaga</span>' : ""}</span>`;
+  const golHtml = x => `<span><span class="minuto">${fmtMin(x)}</span> <span class="${x.jog ? "nome-jog" : ""}" ${x.jog ? `data-jogador="${x.jog}"` : ""}>${esc(x.jog ? nomeJog(x.jog) : "?")}</span>${x.contra ? " (contra)" : ""}${x.classif ? (ehFinal(g) ? ' <span class="tag-vaga" title="Gol que decidiu o título">gol do título</span>' : ' <span class="tag-vaga" title="Gol que decidiu a vaga no mata-mata">gol da vaga</span>') : ""}</span>`;
   const goleadores = new Map();
   g.gols.forEach(x => { if (x.jog && !x.contra) goleadores.set(x.jog, (goleadores.get(x.jog) || 0) + 1); });
   const escal = t => {
@@ -1926,7 +1929,7 @@ function abrirJogo(id, mexerHash = true) {
       <div class="camp">${esc(g.camp)}${mm ? " · " + esc(mm.fase) + (mm.tipo ? ` (${mm.tipo === "Único" ? "jogo único" : "jogo de " + mm.tipo.toLowerCase()})` : "") : ""}</div>
       <div class="linha"><div class="tm">${esc(nt(g.m))}</div><div class="gg">${num(g.gm)} × ${num(g.gv)}</div><div class="tm">${esc(nt(g.v))}</div></div>
       <div class="quando">${cap(DIAS[g.dow])}, ${g.dia} de ${MESES[g.mes - 1]} de ${g.ano}${g.hora ? " · " + esc(g.hora) : ""}${g.est ? " · " + esc(g.est.curto) : ""}</div>
-      ${pen ? `<div class="pen">Classificado: ${esc(pen)}</div>` : ""}
+      ${pen ? `<div class="pen">${ehFinal(g) ? "Campeão" : "Classificado"}: ${esc(pen)}</div>` : ""}
       ${g.hist ? `<div class="pen">★ Jogo histórico</div>` : ""}
       ${marcas.length ? `<div class="pen">${marcas.join(" · ")}</div>` : ""}
     </div>
@@ -1945,7 +1948,7 @@ function abrirJogo(id, mexerHash = true) {
         <div><span>Árbitro</span>${g.arb ? `<a href="#" ${aplicarAttr({ arbitro: g.arb }, "jogos", false)}>${esc(S.arbs.get(g.arb))}</a>` : "–"}</div>
         <div><span>Campeonato</span>${esc(g.camp || "–")}</div>
         ${mm ? `<div><span>Fase</span>${esc(mm.fase)}${mm.decisao ? " · " + esc(mm.decisao) : ""}</div>` : ""}
-        ${comoDecidiu(g) ? `<div><span>Vaga decidida por</span><a href="#" ${aplicarAttr({ criterio: comoDecidiu(g) }, "jogos", false)}>${esc(comoDecidiu(g))}</a></div>` : ""}
+        ${comoDecidiu(g) ? `<div><span>${ehFinal(g) ? "Título decidido" : "Vaga decidida"} por</span><a href="#" ${aplicarAttr({ criterio: comoDecidiu(g) }, "jogos", false)}>${esc(comoDecidiu(g))}</a></div>` : ""}
       </div></div>
       ${g.obs ? `<div class="obs">${linkificar(g.obs)}</div>` : ""}
       ${g.escal.size || g.tecs.size ? `<div class="escalacoes">${escal(g.m)}${escal(g.v)}</div>` : ""}
@@ -2174,7 +2177,7 @@ async function desenharLembranca(g) {
   ctx.font = fonte(400, 29);
   const meta = [g.camp, g.mm?.fase, g.est ? g.est.curto + (g.est.cidade ? ", " + g.est.cidade.cidade : "") : "", g.pub ? milhar(g.pub) + " pessoas" : ""].filter(Boolean).join(" · ");
   y = escreverLinhas(ctx, meta, M, y, W - 2 * M, 40, 2);
-  if (notaPenaltis(g)) y = escreverLinhas(ctx, "Classificado: " + notaPenaltis(g), M, y, W - 2 * M, 40, 1);
+  if (notaPenaltis(g)) y = escreverLinhas(ctx, (ehFinal(g) ? "Campeão: " : "Classificado: ") + notaPenaltis(g), M, y, W - 2 * M, 40, 1);
 
   const gols = g.gols.filter(z => z.jog).map(z => `${nomeJog(z.jog)} ${fmtMin(z)}${z.contra ? " (contra)" : ""}`);
   if (gols.length) {
@@ -2267,7 +2270,7 @@ function renderLembrancas() {
         <div class="ha-anos">Há ${anos} ano${anos === 1 ? "" : "s"} · ${DIAS[g.dow]}, ${dataJogo(g)}</div>
         <div class="placar-grande">${esc(nt(g.m))}<span class="g">${num(g.gm)} × ${num(g.gv)}</span>${esc(nt(g.v))}</div>
         <div class="meta">${esc(g.camp)}${g.mm ? " · " + esc(g.mm.fase) : ""}${g.est ? " · " + esc(g.est.curto) + (g.est.cidade ? ", " + esc(g.est.cidade.cidade) : "") : ""}${g.pub ? " · " + milhar(g.pub) + " pessoas" : ""}</div>
-        ${notaPenaltis(g) ? `<div class="meta">Classificado: ${esc(notaPenaltis(g))}</div>` : ""}
+        ${notaPenaltis(g) ? `<div class="meta">${ehFinal(g) ? "Campeão" : "Classificado"}: ${esc(notaPenaltis(g))}</div>` : ""}
         ${gols.length ? `<div class="meta">Gols: ${esc(gols.join(", "))}</div>` : ""}
         ${g.video ? `<div><a class="btn-video" href="${esc(g.video)}" target="_blank" rel="noopener">${ICO.play} Ver os gols no YouTube</a></div>` : ""}
         ${g.obs ? `<div class="obs">${linkificar(g.obs)}</div>` : ""}
