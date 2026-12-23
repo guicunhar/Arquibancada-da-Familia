@@ -113,7 +113,7 @@ function telaJogo(no) {
   const observacao = el("textarea", { rows: 3, placeholder: "Ex.: Rodada dupla, título, primeiro jogo de alguém" });
   const historico = marcar("Jogo histórico");
   const mata = marcar("Jogo de mata-mata", false, mudouMata);
-  const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal", oninput: mudouMata });
+  const fase = el("input", { type: "text", placeholder: "Ex.: Semifinal, Final, Final (Taça Guanabara)", oninput: mudouMata });
   const tipo = el("select", {}, ["Ida", "Volta", "Único"].map(t => el("option", {}, t)));
   const decisao = el("select", { onchange: mudouMata }, ["", "Tempo Normal", "Prorrogação", "Pênaltis"].map(t => el("option", { value: t }, t || "Em branco")));
   const classificado = el("select");
