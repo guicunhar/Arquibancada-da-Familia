@@ -1385,12 +1385,12 @@ function renderEstat() {
     ["matamata", "Mata-mata", () => secaoMataMata(lista, total) || `<div class="vazio">Nenhum jogo de mata-mata com esses filtros.</div>`],
     ["familia", "Família", () => `<div class="secao">${tabelaFam}</div>`],
     ["curiosidades", "Curiosidades", () => `<div class="secao">${curiosidades(lista, total)}</div>`],
-    ["explorador", "Agrupar", () => `<div class="secao" id="explorador"></div>`]
+    ["explorador", "Personalizar", () => `<div class="secao" id="explorador"></div>`]
   ];
   if (!ABAS_EST.some(a => a[0] === estado.estAba)) estado.estAba = "resumo";
   const atual = ABAS_EST.find(a => a[0] === estado.estAba);
   $("#conteudo").innerHTML = topo + `
-    <nav class="sub-abas" aria-label="Seções das estatísticas">${ABAS_EST.map(([k, nome]) => `<button data-estaba="${k}" class="${k === estado.estAba ? "on" : ""}">${nome}</button>`).join("")}</nav>
+    <nav class="sub-abas" aria-label="Seções das estatísticas">${ABAS_EST.map(([k, nome], i) => `${i === 5 ? `<span class="quebra"></span>` : ""}<button data-estaba="${k}" class="${k === estado.estAba ? "on" : ""}">${nome}</button>`).join("")}</nav>
     <div class="est-painel">${atual[2]()}</div>`;
   if (estado.estAba === "explorador") renderExplorador();
 }
@@ -1632,7 +1632,7 @@ function renderExplorador() {
   const barra = l => total
     ? `<div class="trilho"><span class="bg" style="width:${(l.jogos / max) * 100}%"></span></div>`
     : `<div class="trilho"><span class="bv" style="width:${(l.V / max) * 100}%"></span><span class="be" style="width:${(l.E / max) * 100}%"></span><span class="bd" style="width:${(l.D / max) * 100}%"></span></div>`;
-  el.innerHTML = `<h2>Agrupar <small>agrupe os jogos filtrados por qualquer coisa · # = colocação por nº de jogos · clique numa linha para ver os jogos</small></h2>
+  el.innerHTML = `<h2>Personalizar <small>agrupe os jogos filtrados por qualquer coisa · # = colocação por nº de jogos · clique numa linha para ver os jogos</small></h2>
     <div class="cartao pad">
       <div class="explorador-topo"><label class="ordenar">Agrupar por <select id="sel-dim">${Object.entries(D).map(([k, d]) => `<option value="${k}" ${k === estado.dim ? "selected" : ""}>${esc(d[0])}</option>`).join("")}</select></label>
       <span class="meta">${linhas.length} grupo${linhas.length === 1 ? "" : "s"}</span></div>
