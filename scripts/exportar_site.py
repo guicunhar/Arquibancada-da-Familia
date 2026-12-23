@@ -64,6 +64,8 @@ def exportar():
         "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo, id_gol FROM gols
                                ORDER BY id_jogo, minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol"""),
         "presenca": linhas(con, "SELECT id_jogo, id_pessoa FROM presenca"),
+        "titulos": linhas(con, "SELECT id_jogo, id_campeao, titulo FROM jogo_titulo") if con.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'jogo_titulo'").fetchone() else [],
         "fotos": fotos,
         "foto_pessoa": linhas(con, "SELECT id_foto, id_pessoa FROM foto_pessoa"),
     }

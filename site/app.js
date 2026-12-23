@@ -38,7 +38,7 @@ let lbIdx = 0;
 function filtrosPadrao() {
   return {
     pessoas: [], modo: "todas", escopo: "todos", time: null, ref: FLU,
-    camps: [], mm: "", fase: "", penaltis: false, finais: false, classif: "", criterio: "",
+    camps: [], mm: "", fase: "", penaltis: false, finais: false, titulos: false, classif: "", criterio: "",
     estadio: null, cidade: null, pais: "", mando: "",
     estadios: [], cidades: [], paises: [], arbitros: [], advs: [], advCidades: [], advLocais: [],
     anoDe: null, anoAte: null, meses: [], dias: [], dows: [], periodo: "",
@@ -94,12 +94,17 @@ function montar(D) {
   FLU = [...S.times.values()].find(t => t.nome === "Fluminense")?.id ?? null;
 
   const mm = new Map(D.mata_mata.map(([id, fase, tipo, decisao, classif, criterio, golClass]) => [id, { fase, tipo, decisao, classif, criterio, golClass, golObj: null, golJogo: null }]));
+  const tits = new Map();
+  for (const [j, t, nome] of (D.titulos || [])) {
+    if (!tits.has(j)) tits.set(j, []);
+    tits.get(j).push({ campeao: t, titulo: nome });
+  }
   for (const [id, data, hora, m, gm, gv, v, e, c, a, pub, hist, obs, video] of D.jogos) {
     const [ano, mes, dia] = data.split("-").map(Number);
     const g = {
       id, data, hora, ano, mes, dia, dow: new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay(),
       m, v, gm, gv, est: S.estadios.get(e) || null, campId: c, camp: S.camps.get(c) || "", arb: a, pub, hist: !!hist, obs, video: video || null,
-      mm: mm.get(id) || null, pres: new Set(), escal: new Map(), emCampo: new Set(), tecs: new Map(), gols: [], fotos: [], _cache: null
+      mm: mm.get(id) || null, tit: tits.get(id) || [], pres: new Set(), escal: new Map(), emCampo: new Set(), tecs: new Map(), gols: [], fotos: [], _cache: null
     };
     JOGOS.push(g);
     JOGO.set(id, g);
@@ -350,6 +355,7 @@ function passa(g) {
   if (F.fase && g.mm?.fase !== F.fase) return false;
   if (F.penaltis && g.mm?.decisao !== "Pênaltis") return false;
   if (F.finais && !ehFinal(g)) return false;
+  if (F.titulos && !deuTitulo(g)) return false;
   if (F.criterio && comoDecidiu(g) !== F.criterio) return false;
   if (F.classif) {
     if (!g.mm || g.mm.classif == null || !rel(g)) return false;
@@ -573,6 +579,16 @@ function ehFinal(g) {
   return /^final\b/i.test((g.mm?.fase || "").trim()) && !tacaDaFinal(g);
 }
 
+function campeoesDoJogo(g) {
+  const cs = g.tit.map(t => t.campeao);
+  if (ehFinal(g) && g.mm.classif != null && g.mm.tipo !== "Ida") cs.push(g.mm.classif);
+  return cs;
+}
+
+function deuTitulo(g) {
+  return campeoesDoJogo(g).length > 0;
+}
+
 function rotCampeao(g) {
   return ehFinal(g) ? "Campeão" : tacaDaFinal(g) ? `Campeão da ${tacaDaFinal(g)}` : "Classificado";
 }
@@ -679,6 +695,7 @@ function chipsAtivos() {
   if (F.penaltis) add("<b>Decidido nos pênaltis</b>", ["penaltis"]);
   if (F.criterio) add(`Vaga decidida por: <b>${esc(F.criterio.toLowerCase())}</b>`, ["criterio"]);
   if (F.finais) add("<b>Só finais</b>", ["finais"]);
+  if (F.titulos) add("<b>Só jogos que deram título</b>", ["titulos"]);
   if (F.classif) add(F.classif === "sim" ? `<b>${esc(nt(F.ref))} classificou</b>` : `<b>${esc(nt(F.ref))} eliminado</b>`, ["classif"]);
   if (F.estadio != null) add(`Estádio: <b>${esc(S.estadios.get(F.estadio)?.curto)}</b>`, ["estadio"]);
   if (F.cidade != null) add(`Cidade: <b>${esc(S.cidades.get(F.cidade)?.cidade)}</b>`, ["cidade"]);
@@ -843,6 +860,7 @@ function montarGaveta() {
       <div class="campo">Classificação do ${refN} (jogos decisivos)<select data-f="classif">${opcoesSelect([["sim", "Classificou"], ["nao", "Foi eliminado"]], F.classif, "qualquer")}</select></div>
       <div class="campo">Como a vaga foi decidida<select data-f="criterio">${opcoesSelect(CRITERIOS.map(c => [c, c]), F.criterio, "qualquer")}</select></div>
       ${check("finais", "Só finais")}
+      ${check("titulos", "Jogos que deram título")}
       ${check("penaltis", "Decidido nos pênaltis")}
     </div>
     <div class="grupo-f">
@@ -1446,6 +1464,7 @@ function secaoMataMata(lista, total) {
         ${kpi(mm.length, "Jogos de mata-mata", "", aplicarAttr({ mm: "sim" }))}
         ${kpi(dec.length, "Jogos decisivos", "volta ou jogo único")}
         ${kpi(mm.filter(ehFinal).length, "Jogos de final", "", aplicarAttr({ finais: true }))}
+        ${kpi(lista.filter(deuTitulo).length, "Jogos que deram título", "finais e jogos sem final", aplicarAttr({ titulos: true }))}
         ${kpi(pens.length, "Decididos nos pênaltis", "", aplicarAttr({ penaltis: true }))}
         ${kpi(dec.filter(g => g.mm.decisao === "Prorrogação").length, "Decididos na prorrogação")}
       </div>
@@ -1479,6 +1498,7 @@ function secaoMataMata(lista, total) {
       ${kpi(`<span style="color:var(--d)">${dec.length - cls.length}</span>`, "Eliminações", "", aplicarAttr({ classif: "nao" }))}
       ${kpi(dec.length ? pct(cls.length / dec.length) : "–", "Aproveitamento", "classificações / decisões")}
       ${kpi(`${finaisGanhas.length}<span style="font-size:18px;color:var(--fraco)"> de ${finaisDec.length}</span>`, "Finais vencidas", "jogo decisivo da final", aplicarAttr({ finais: true, classif: "sim" }))}
+      ${kpi(lista.filter(g => campeoesDoJogo(g).includes(R)).length, "Títulos vistos", "jogos em que foi campeão", aplicarAttr({ titulos: true }))}
       ${kpi(`${pensGanhos.length}<span style="font-size:18px;color:var(--fraco)"> de ${pens.length}</span>`, "Pênaltis vencidos", "", aplicarAttr({ penaltis: true }))}
     </div>
     <div class="grade g3" style="margin-top:20px">
@@ -1940,6 +1960,7 @@ function abrirJogo(id, mexerHash = true) {
       <div class="linha"><div class="tm">${esc(nt(g.m))}</div><div class="gg">${num(g.gm)} × ${num(g.gv)}</div><div class="tm">${esc(nt(g.v))}</div></div>
       <div class="quando">${cap(DIAS[g.dow])}, ${g.dia} de ${MESES[g.mes - 1]} de ${g.ano}${g.hora ? " · " + esc(g.hora) : ""}${g.est ? " · " + esc(g.est.curto) : ""}</div>
       ${pen ? `<div class="pen">${rotCampeao(g)}: ${esc(pen)}</div>` : ""}
+      ${g.tit.map(t => `<div class="pen">🏆 ${esc(nt(t.campeao))} campeão: ${esc(t.titulo)}</div>`).join("")}
       ${g.hist ? `<div class="pen">★ Jogo histórico</div>` : ""}
       ${marcas.length ? `<div class="pen">${marcas.join(" · ")}</div>` : ""}
     </div>
