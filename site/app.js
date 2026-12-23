@@ -1186,10 +1186,7 @@ function renderEstat() {
   const R = F.ref;
   const refN = esc(nt(R));
   const topo = `
-    <div class="cabeca"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div></div>
-    <p class="meta" style="margin:-6px 0 18px">${total
-      ? `${F.escopo === "outros" ? `Jogos sem o ${esc(nt(FLU))}` : "Todos os jogos"} juntos, sem separar os lados. Para separar ${esc(nt(FLU))} e adversários, escolha <b>${esc(nt(FLU))}</b> ou <b>Um time…</b> na barra acima.`
-      : `Só os jogos do ${refN}, do ponto de vista do ${refN}.`}</p>`;
+    <div class="cabeca centro"><div><h1>Estatísticas</h1><p>${tituloQuem()}</p></div></div>`;
   const lista = listaEstat();
   if (!lista.length) {
     $("#conteudo").innerHTML = topo + `<div class="vazio">Nenhum jogo com esses filtros.</div>`;
