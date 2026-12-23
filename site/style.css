@@ -453,3 +453,6 @@ table.tab.compacta td:nth-child(2) { min-width: 0; }
 .busca-junta select { border-radius: var(--r-1) 0 0 var(--r-1); border-right: 0; background: var(--linha-2); color: var(--suave); max-width: 180px; }
 .busca-junta input { border-radius: 0 var(--r-1) var(--r-1) 0; width: 240px; }
 @media (max-width: 640px) { .busca-junta input { width: 150px; } }
+
+.chip-pessoa { padding: 2px 10px 2px 3px; }
+.chip-pessoa .ini { width: 22px; height: 22px; }

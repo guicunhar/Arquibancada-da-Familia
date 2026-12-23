@@ -76,7 +76,7 @@ function dataHoraBR(s) {
 function montar(D) {
   GERADO = D.gerado;
   for (const [id, nome, fam, lista, foto] of D.pessoas) {
-    S.pessoas.set(id, { id, nome, familia: !!fam, lista: lista === undefined ? !!fam : !!lista,
+    S.pessoas.set(id, { id, nome, familia: !!fam, lista: !!fam,
       foto: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(foto || "") ? foto : null });
   }
   FAMILIA = [...S.pessoas.values()].filter(p => p.lista);
@@ -105,6 +105,7 @@ function montar(D) {
     JOGO.set(id, g);
   }
   for (const [j, p] of D.presenca) JOGO.get(j)?.pres.add(p);
+  for (const g of JOGOS) for (const p of g.pres) { const pp = S.pessoas.get(p); if (pp) pp.nJogos = (pp.nJogos || 0) + 1; }
   for (const [j, t, ids] of D.escalacoes) {
     const g = JOGO.get(j);
     if (!g) continue;
@@ -619,7 +620,8 @@ function renderBarra() {
   b.innerHTML = `<div class="barra-interna">
     <div class="linha-filtro">
       <span class="rotulo-mini">Quem foi</span>
-      ${FAMILIA.map(p => `<button class="chip ${F.pessoas.includes(p.id) ? "on" : ""}" data-pessoa="${p.id}">${esc(p.nome)}</button>`).join("")}
+      <select id="sel-pessoa" title="Adicionar pessoa ao filtro"><option value="">${F.pessoas.length ? "adicionar mais alguém…" : "escolher pessoa…"}</option>${FAMILIA.filter(p => !F.pessoas.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.nome)} (${p.nJogos || 0})</option>`).join("")}</select>
+      ${F.pessoas.map(id => `<button class="chip chip-ativo chip-pessoa" data-pessoa="${id}" title="Tirar do filtro">${ini(id)} ${esc(nomePessoa(id))} <span class="x">×</span></button>`).join("")}
       ${F.pessoas.length > 1 ? `<select id="sel-modo" title="Como combinar as pessoas">
         <option value="todas" ${F.modo === "todas" ? "selected" : ""}>todas juntas</option>
         <option value="qualquer" ${F.modo === "qualquer" ? "selected" : ""}>qualquer uma</option>
@@ -1009,6 +1011,12 @@ function ligarEventos() {
       }
       aplicar();
       remontarGaveta();
+      return;
+    }
+    if (t.id === "sel-pessoa") {
+      const id = +t.value;
+      if (id && !F.pessoas.includes(id)) F.pessoas = [...F.pessoas, id];
+      aplicar();
       return;
     }
     if (t.id === "busca-em") { F.buscaEm = t.value; aplicar(); const b = $("#busca"); if (b) b.focus(); return; }
