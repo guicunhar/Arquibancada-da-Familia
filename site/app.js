@@ -576,7 +576,7 @@ function tacaDaFinal(g) {
 }
 
 function ehFinal(g) {
-  return /^final\b/i.test((g.mm?.fase || "").trim()) && !tacaDaFinal(g);
+  return /^final\b/i.test((g.mm?.fase || "").trim());
 }
 
 function campeoesDoJogo(g) {
@@ -590,11 +590,11 @@ function deuTitulo(g) {
 }
 
 function rotCampeao(g) {
-  return ehFinal(g) ? "Campeão" : tacaDaFinal(g) ? `Campeão da ${tacaDaFinal(g)}` : "Classificado";
+  return tacaDaFinal(g) ? `Campeão da ${tacaDaFinal(g)}` : ehFinal(g) ? "Campeão" : "Classificado";
 }
 
 function rotTitulo(g) {
-  return ehFinal(g) ? "título" : tacaDaFinal(g) ? `título da ${tacaDaFinal(g)}` : "vaga";
+  return tacaDaFinal(g) ? `título da ${tacaDaFinal(g)}` : ehFinal(g) ? "título" : "vaga";
 }
 
 function notaPenaltis(g) {
