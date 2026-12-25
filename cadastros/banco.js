@@ -159,9 +159,13 @@ function dadosDoSite() {
   const linhas = sql => (db.exec(sql)[0] || { values: [] }).values;
   const escalacoes = [];
   let ultima = null;
-  linhas("SELECT id_jogo, id_time, id_jogador FROM jogador_jogo ORDER BY id_jogo, id_time, id_jogador").forEach(([j, t, p]) => {
-    if (!ultima || ultima[0] !== j || ultima[1] !== t) escalacoes.push(ultima = [j, t, []]);
+  const temOrdem = linhas("PRAGMA table_info(jogador_jogo)").some(r => r[1] === "ordem");
+  linhas(temOrdem
+    ? "SELECT id_jogo, id_time, id_jogador, ordem FROM jogador_jogo ORDER BY id_jogo, id_time, ordem IS NULL, ordem, id_jogador"
+    : "SELECT id_jogo, id_time, id_jogador, NULL FROM jogador_jogo ORDER BY id_jogo, id_time, id_jogador").forEach(([j, t, p, o]) => {
+    if (!ultima || ultima[0] !== j || ultima[1] !== t) escalacoes.push(ultima = [j, t, [], 0]);
     ultima[2].push(p);
+    if (o !== null) ultima[3] = 1;
   });
   return {
     gerado: new Date().toLocaleString("sv-SE").slice(0, 16),

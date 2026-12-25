@@ -104,17 +104,18 @@ function montar(D) {
     const g = {
       id, data, hora, ano, mes, dia, dow: new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay(),
       m, v, gm, gv, est: S.estadios.get(e) || null, campId: c, camp: S.camps.get(c) || "", arb: a, pub, hist: !!hist, obs, video: video || null,
-      mm: mm.get(id) || null, tit: tits.get(id) || [], pres: new Set(), escal: new Map(), emCampo: new Set(), tecs: new Map(), gols: [], fotos: [], _cache: null
+      mm: mm.get(id) || null, tit: tits.get(id) || [], pres: new Set(), escal: new Map(), escOrd: new Set(), emCampo: new Set(), tecs: new Map(), gols: [], fotos: [], _cache: null
     };
     JOGOS.push(g);
     JOGO.set(id, g);
   }
   for (const [j, p] of D.presenca) JOGO.get(j)?.pres.add(p);
   for (const g of JOGOS) for (const p of g.pres) { const pp = S.pessoas.get(p); if (pp) pp.nJogos = (pp.nJogos || 0) + 1; }
-  for (const [j, t, ids] of D.escalacoes) {
+  for (const [j, t, ids, ord] of D.escalacoes) {
     const g = JOGO.get(j);
     if (!g) continue;
     g.escal.set(t, ids);
+    if (ord) g.escOrd.add(t);
     ids.forEach(x => g.emCampo.add(x));
   }
   for (const [j, jog, t] of D.tecnicos) JOGO.get(j)?.tecs.set(t, jog);
@@ -1943,7 +1944,8 @@ function abrirJogo(id, mexerHash = true) {
   const goleadores = new Map();
   g.gols.forEach(x => { if (x.jog && !x.contra) goleadores.set(x.jog, (goleadores.get(x.jog) || 0) + 1); });
   const escal = t => {
-    const ids = [...(g.escal.get(t) || [])].sort((a, b) => nomeJog(a).localeCompare(nomeJog(b), "pt-BR"));
+    const ids = [...(g.escal.get(t) || [])];
+    if (!g.escOrd.has(t)) ids.sort((a, b) => nomeJog(a).localeCompare(nomeJog(b), "pt-BR"));
     const tec = g.tecs.get(t);
     return `<div><h3>${esc(nt(t))}</h3>${ids.length ? `<ul>${ids.map(i => `<li><span class="nome-jog" data-jogador="${i}">${S.jogadores.get(i)?.hist ? '<span class="estrela">★</span> ' : ""}${esc(nomeJog(i))}</span>${goleadores.get(i) ? '<span class="gol-ico" title="gol"></span>'.repeat(goleadores.get(i)) : ""}</li>`).join("")}</ul>` : `<p class="meta">Escalação não registrada.</p>`}
       ${tec ? `<p class="meta" style="margin-top:8px">Técnico: <span class="nome-jog" data-jogador="${tec}">${esc(nomeJog(tec))}</span></p>` : ""}</div>`;

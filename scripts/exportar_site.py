@@ -31,9 +31,15 @@ def exportar():
     con = sqlite3.connect(DB)
 
     escalacoes = {}
-    for id_jogo, id_time, id_jogador in con.execute(
-            "SELECT id_jogo, id_time, id_jogador FROM jogador_jogo ORDER BY id_jogo, id_time, id_jogador"):
+    ordenadas = set()
+    tem_ordem = any(r[1] == "ordem" for r in con.execute("PRAGMA table_info(jogador_jogo)"))
+    sql = ("SELECT id_jogo, id_time, id_jogador, ordem FROM jogador_jogo "
+           "ORDER BY id_jogo, id_time, ordem IS NULL, ordem, id_jogador") if tem_ordem else (
+           "SELECT id_jogo, id_time, id_jogador, NULL FROM jogador_jogo ORDER BY id_jogo, id_time, id_jogador")
+    for id_jogo, id_time, id_jogador, ordem in con.execute(sql):
         escalacoes.setdefault((id_jogo, id_time), []).append(id_jogador)
+        if ordem is not None:
+            ordenadas.add((id_jogo, id_time))
 
     fotos = []
     for id_foto, id_jogo, drive, legenda in con.execute(
@@ -59,7 +65,7 @@ def exportar():
                                        OR id_jogador IN (SELECT id_jogador FROM jogador_jogo)
                                        OR id_jogador IN (SELECT id_jogador FROM tecnico_jogo)
                                        OR id_jogador IN (SELECT id_jogador FROM gols)"""),
-        "escalacoes": [[j, t, ids] for (j, t), ids in escalacoes.items()],
+        "escalacoes": [[j, t, ids, 1 if (j, t) in ordenadas else 0] for (j, t), ids in escalacoes.items()],
         "tecnicos": linhas(con, "SELECT id_jogo, id_jogador, id_time FROM tecnico_jogo"),
         "gols": linhas(con, """SELECT id_jogo, id_time, id_jogador, minuto, contra, acrescimo, id_gol FROM gols
                                ORDER BY id_jogo, minuto IS NULL, minuto, COALESCE(acrescimo, 0), id_gol"""),
